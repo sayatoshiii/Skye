@@ -1990,11 +1990,12 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d={inCall ? SETTINGS_ICONS.hangup : SETTINGS_ICONS.call} /></svg>
       </button>
     {/if}
-    {#if room && VIEW_ICONS[layout]}
+    {#snippet viewToggle()}
       <button type="button" class="icon view-toggle ghost press" class:active={talking} aria-pressed={talking} aria-label={text(layout, talking ? `show_${layout}` : "show_chat")} use:tooltip={text(layout, talking ? `show_${layout}` : "show_chat")} onclick={() => (talking = !talking)}>
         {#key talking}<span class="row centre" in:roll={{ y: talking ? 10 : -10 }}><Icon d={talking ? VIEW_ICONS[layout]! : MENU_ICONS.message} size={20} /></span>{/key}
       </button>
-    {/if}
+    {/snippet}
+    {#if room && VIEW_ICONS[layout] && !talking}{@render viewToggle()}{/if}
     {#if room}
       <button
         class="icon pins-button ghost press"
@@ -2074,11 +2075,12 @@
   {#if room}
     <CallStage roomId={room.id} bind:active={stageActive} bind:chatOpen bind:staged={() => staged, (value) => (stagedFor = value ? room.id : null)} />
     {#if lockedOut && dismissedRoom !== room.id}
-      <div class="decrypt-banner row-nw align-centre gap-md" role="status" transition:fly={{ y: -8, duration: 360, easing: cubicOut, opacity: 0 }}>
+      <div class="decrypt-banner" role="status" transition:fly={{ y: -8, duration: 360, easing: cubicOut, opacity: 0 }}>
+        <div class="banner-body">
         <span class="banner-icon row centre" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" /></svg>
+          <Icon d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2Zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2ZM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9Z" size={18} />
         </span>
-        <span class="col min-0 flex-max banner-copy">
+        <span class="col min-0 banner-copy">
           <span class="sm bold banner-title">{text("encryption", "banner_title")}</span>
           <span class="xs muted">{text("encryption", "banner")}</span>
         </span>
@@ -2087,8 +2089,9 @@
           <button type="button" class="banner-action ghost sm bold" onclick={() => restoreOpen.set(true)}>{text("encryption", "banner_action")}</button>
         </span>
         <button type="button" class="banner-close ghost" aria-label={text("encryption", "dismiss")} onclick={() => (dismissedRoom = room.id)}>
-          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6 6 18" /></svg>
+          <Icon d={MENU_ICONS.close} size={14} />
         </button>
+        </div>
       </div>
     {/if}
     {#key room.id}
@@ -2579,6 +2582,7 @@
     <RoomLinkDialog link={roomLink} onclose={() => (roomLink = null)} />
   {/if}
 
+
   {#if confirming}
     <ConfirmDialog
       bind:this={confirmDialog}
@@ -2970,7 +2974,8 @@
     position: relative;
     flex: none;
     margin: var(--azure-spacing-sm) var(--azure-spacing-md) 0;
-    padding: 10px 10px 10px 10px;
+    padding: 10px;
+    container: banner / inline-size;
     border-radius: 16px;
     border: 1px solid color-mix(in oklab, var(--colours-accent) 18%, var(--colours-outline-hairline));
     background-color: color-mix(in oklab, var(--colours-accent) 7%, var(--colours-foreground));
@@ -2986,7 +2991,20 @@
     background-color: color-mix(in oklab, var(--colours-accent) 16%, transparent);
   }
 
+  .banner-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "icon copy buttons close";
+    align-items: center;
+    gap: var(--azure-spacing-md);
+  }
+
+  .banner-icon {
+    grid-area: icon;
+  }
+
   .banner-copy {
+    grid-area: copy;
     gap: 1px;
   }
 
@@ -3017,7 +3035,7 @@
   }
 
   .banner-close {
-    flex: none;
+    grid-area: close;
     display: grid;
     place-items: center;
     width: 26px;
@@ -3042,7 +3060,24 @@
   }
 
   .banner-buttons {
-    flex: none;
+    grid-area: buttons;
+    white-space: nowrap;
+  }
+
+  @container banner (max-width: 440px) {
+    .banner-body {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: "icon . close" "copy copy copy" "buttons buttons buttons";
+    }
+
+    .banner-close {
+      align-self: start;
+    }
+
+    .banner-action {
+      flex: 1;
+      height: 36px;
+    }
   }
 
   .banner-later {
@@ -3063,11 +3098,6 @@
   }
 
   @media (max-width: 767px) {
-    .decrypt-banner {
-      flex-wrap: wrap;
-      row-gap: 10px;
-    }
-
     .banner-buttons {
       width: 100%;
     }
