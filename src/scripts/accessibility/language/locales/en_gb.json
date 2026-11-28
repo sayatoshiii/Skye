@@ -937,6 +937,7 @@
       "delete": "Delete"
     },
     "media": {
+      "add_photos": "Add photos or videos",
       "attach_files": "Attach files",
       "more": "Add to message",
       "create_poll": "Create a poll",
@@ -1245,21 +1246,32 @@
         "empty_body": "This room uses the roles from {space}, so new roles are made there. You can still change what each role can do in this room.",
         "open_space": "Open space roles",
         "restored": "Restored earlier roles in {count} rooms",
-        "restore_partial": "Restored {synced} rooms, {skipped} need someone with a higher role",
+        "restored_one": "Restored earlier roles in 1 room",
+        "restore_partial": "Restored {synced} of {total}, the rest need someone with a higher role",
         "offer_short": "Set roles once in the space and every room follows. Rooms keep their own permissions.",
         "enable": "Sync roles",
         "syncing": "Syncing…",
         "title": "Sync roles to rooms",
         "on": "Roles are copied to {count} rooms",
+        "on_one": "Roles are copied to 1 room",
         "behind": "{count} rooms are out of sync",
+        "behind_one": "1 room is out of sync",
         "now": "Sync now",
         "managed_title": "Roles come from {space}",
         "managed_body": "Edit roles and who has them in the space. Permissions you set here only apply to this room.",
         "managed_behind": "This room is out of sync with the space's roles.",
         "done": "Roles synced to {count} rooms",
-        "partial": "Synced {synced} rooms, {skipped} need someone with a higher role"
+        "done_one": "Roles synced to 1 room",
+        "partial": "Synced {synced} of {total}, the rest need someone with a higher role"
       },
       "since": "Since {date}",
+      "gifs_title": "Allow GIFs",
+      "gifs_hint": "Show the GIF button so people can post GIFs here.",
+      "layout_hint": "Gallery shows photos and videos as a grid instead of a chat. Only Skye shows this layout.",
+      "layout": {
+        "chat": "Chat",
+        "gallery": "Gallery"
+      },
       "parts": {
         "name": "Name",
         "picture": "Picture",
@@ -1268,8 +1280,31 @@
         "join": "Who can join",
         "history": "History",
         "encryption": "Encryption",
+        "layout": "Layout",
         "details": "Details"
       }
+    },
+    "gallery": {
+      "empty_title": "Nothing here yet",
+      "empty_body": "Photos and videos posted here show up as a gallery.",
+      "sort": "Sort",
+      "date": "Date",
+      "popular": "Popular",
+      "ascending": "Oldest or least popular first",
+      "descending": "Newest or most popular first",
+      "previous": "Previous",
+      "pager": "Photos",
+      "view": "View options",
+      "per_row": "Max per row",
+      "auto": "Auto",
+      "size": "Tile size",
+      "captions": "Always show details",
+      "show_chat": "Show chat",
+      "show_gallery": "Show gallery",
+      "like": "Like",
+      "position": "Photo {index} of {count}",
+      "next": "Next",
+      "close": "Close"
     },
     "poll": {
       "votes": "{count} votes",
@@ -1896,7 +1931,7 @@
       "name": "Room name",
       "placeholder": "new-room",
       "private": "Private room",
-      "private_hint": "Only people you invite can see and join this room",
+      "private_hint": "Only people you invite can join this room",
       "advanced": "Advanced settings",
       "encryption": "End-to-end encryption",
       "encryption_hint": "Can't be turned off once the room is created",
@@ -1965,6 +2000,14 @@
         "listen": {
           "name": "Listen in",
           "hint": "Anyone can join, moderators chat"
+        },
+        "shared": {
+          "name": "Shared",
+          "hint": "Everyone can post and react"
+        },
+        "showcase": {
+          "name": "Showcase",
+          "hint": "Moderators post, everyone reacts"
         }
       },
       "access": {

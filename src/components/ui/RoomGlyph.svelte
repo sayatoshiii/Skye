@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { SETTINGS_ICONS } from "../settings/icons";
   import Avatar from "./Avatar.svelte";
 
-  let { name = "", avatar, voice = false, live = false, size = 20 }: { name?: string; avatar?: string; voice?: boolean; live?: boolean; size?: number } = $props();
+  let { name = "", avatar, icon, live = false, size = 20 }: { name?: string; avatar?: string; icon?: string; live?: boolean; size?: number } = $props();
 </script>
 
 {#snippet kind(size: number)}
-  {#if voice}
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path fill="currentColor" d={SETTINGS_ICONS.speaker} /></svg>
+  {#if icon}
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path fill="currentColor" d={icon} /></svg>
   {:else}
     <span class="hash" style:font-size="{size}px" aria-hidden="true">#</span>
   {/if}

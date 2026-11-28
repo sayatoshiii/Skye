@@ -30,6 +30,8 @@
   import { getPowerLevel } from "../../scripts/matrix/rooms";
   import { uploadImage } from "../../scripts/matrix/utilities/account";
   import { sendState } from "../../scripts/matrix/utilities/state";
+  import { VIEW_EVENT, gifsOf, viewOf, type RoomView } from "../../scripts/settings/rooms";
+  import { isCallRoom } from "../../scripts/matrix/utilities/rtc";
   import {
     DEFAULT_NAMES,
     PERMISSION_GROUPS,
@@ -59,6 +61,7 @@
   type History = "shared" | "invited" | "joined" | "world_readable";
 
   const HISTORY: History[] = ["shared", "invited", "joined", "world_readable"];
+  const VIEWS: RoomView[] = ["chat", "gallery"];
   type Selection = number | "everyone";
 
   const TABS: Tab[] = ["display", "permissions", "members"];
@@ -68,7 +71,7 @@
   ];
 
   const text = (...path: string[]) => getLocalisedText(undefined, "room_settings", ...path) as string;
-  const fill = (key: string, values: Record<string, string | number>) => Object.entries(values).reduce((out, [name, value]) => out.replaceAll(`{${name}}`, String(value)), text(...key.split(".")));
+  const fill = (key: string, values: Record<string, string | number>) => Object.entries(values).reduce((out, [name, value]) => out.replaceAll(`{${name}}`, String(value)), (values.count === 1 && text(...`${key}_one`.split("."))) || text(...key.split(".")));
 
   const curveX = (s: number) => 0.96 * (1 - s) ** 2 * s + s ** 3;
   const curveDX = (s: number) => 0.96 * (1 - s) * (1 - 3 * s) + 3 * s ** 2;
@@ -99,6 +102,8 @@
   const stateOf = (type: string) => $rooms[roomId]?.state[type]?.[""]?.content ?? {};
   let named = $state(untrack(() => $rooms[roomId]?.name ?? ""));
   let joinRule = $state<JoinRule>(untrack(() => (stateOf("m.room.join_rules").join_rule as JoinRule) ?? "invite"));
+  let view = $state<RoomView>(untrack(() => viewOf(room)));
+  let gifs = $state(untrack(() => gifsOf(room)));
   let history = $state<History>(untrack(() => (stateOf("m.room.history_visibility").history_visibility as History) ?? "shared"));
   let encrypted = $state(untrack(() => !!$rooms[roomId]?.encryption));
   let pictureUrl = $state<string | null>(null);
@@ -180,12 +185,14 @@
   let bar: { nudge: () => void } | undefined = $state();
   const nudge = () => bar?.nudge();
   const originalJoin = $derived((room?.state["m.room.join_rules"]?.[""]?.content?.join_rule as JoinRule) ?? "invite");
+  const originalView = $derived(viewOf(room));
+  const originalGifs = $derived(gifsOf(room));
   const originalHistory = $derived((room?.state["m.room.history_visibility"]?.[""]?.content?.history_visibility as History) ?? "shared");
   const parents = $derived(room?.parents ?? []);
   const joinRules = $derived<JoinRule[]>(["invite", ...(parents.length ? (["restricted"] as const) : []), "knock", "public"]);
-  const detailsOriginal = $derived(JSON.stringify([room?.name ?? "", room?.topic ?? "", originalJoin, originalHistory, !!room?.encryption]));
+  const detailsOriginal = $derived(JSON.stringify([room?.name ?? "", room?.topic ?? "", originalView, originalGifs, originalJoin, originalHistory, !!room?.encryption]));
   $effect(() => void (detailsOriginal, (savedDetails = null)));
-  const textChanged = $derived(JSON.stringify([named.trim(), topic.trim(), joinRule, history, encrypted]) !== (savedDetails ?? detailsOriginal));
+  const textChanged = $derived(JSON.stringify([named.trim(), topic.trim(), view, gifs, joinRule, history, encrypted]) !== (savedDetails ?? detailsOriginal));
   const detailsChanged = $derived(textChanged || !!picture || unpictured);
   const can = (type: string) => own >= powerRead(type)(original);
   const changed = $derived(powerChanged || metaChanged || detailsChanged);
@@ -245,6 +252,8 @@
     (named = room?.name ?? ""),
     (topic = room?.topic ?? ""),
     (joinRule = originalJoin),
+    (view = originalView),
+    (gifs = originalGifs),
     (history = originalHistory),
     (encrypted = !!room?.encryption),
     (picture = null),
@@ -264,6 +273,7 @@
       picture && uploadImage($session!, picture.blob, picture.file.name).then((url) => sendState($session!, roomId, "m.room.avatar", { url })),
       unpictured && !picture && sendState($session!, roomId, "m.room.avatar", {}),
       joinRule !== originalJoin && sendState($session!, roomId, "m.room.join_rules", joinRule === "restricted" ? { join_rule: joinRule, allow: parents.map((id) => ({ type: "m.room_membership", room_id: id })) } : { join_rule: joinRule }),
+      (view !== originalView || gifs !== originalGifs) && sendState($session!, roomId, VIEW_EVENT, { view, gifs }),
       history !== originalHistory && sendState($session!, roomId, "m.room.history_visibility", { history_visibility: history }),
       encrypted && !room?.encryption && sendState($session!, roomId, "m.room.encryption", { algorithm: "m.megolm.v1.aes-sha2" }),
     ]);
@@ -306,7 +316,7 @@
     {
       id: "settings",
       entries: [
-        { id: "general", label: text("sections", "general"), icon: MENU_ICONS.info, parts: ["name", "picture", "topic", ...(alias ? ["address"] : [])].map((id) => ({ id, label: text("parts", id) })) },
+        { id: "general", label: text("sections", "general"), icon: MENU_ICONS.info, parts: ["name", "picture", "topic", ...(room?.isSpace || isCallRoom(room) ? [] : ["layout"]), ...(alias ? ["address"] : [])].map((id) => ({ id, label: text("parts", id) })) },
         { id: "roles", label: text("sections", "roles"), icon: SETTINGS_ICONS.shield },
         { id: "access", label: text("sections", "access"), icon: SETTINGS_ICONS.privacy, parts: ["join", "history", ...(room?.isSpace ? [] : ["encryption"])].map((id) => ({ id, label: text("parts", id) })) },
         { id: "advanced", label: text("sections", "advanced"), icon: SETTINGS_ICONS.gear, parts: [{ id: "details", label: text("parts", "details") }] },
@@ -462,7 +472,7 @@
           <div class="row gap-sm">
             <Button variant="outline" icon={MENU_ICONS.image} disabled={!can("m.room.avatar") || busy} onclick={() => pictureInput?.open()}>{text("change_picture")}</Button>
             {#if shownPicture}
-              <button type="button" class="set-button quiet-danger ghost press" disabled={!can("m.room.avatar") || busy} onclick={removePicture}>{text("remove_picture")}</button>
+              <Button variant="quiet-danger" icon={MENU_ICONS.delete} disabled={!can("m.room.avatar") || busy} onclick={removePicture}>{text("remove_picture")}</Button>
             {/if}
           </div>
         </section>
@@ -470,6 +480,29 @@
           <label class="set-heading" for="room-topic">{text("details_topic")}</label>
           <div class="set-input"><input id="room-topic" bind:value={topic} placeholder={text("details_topic_placeholder")} disabled={!can("m.room.topic") || busy} /></div>
         </section>
+        {#if !room?.isSpace && !isCallRoom(room)}
+          <section class="set-section col gap-sm" data-part="layout">
+            <h3 class="set-heading">{text("parts", "layout")}</h3>
+            <p class="set-hint">{text("layout_hint")}</p>
+            <div class="set-choice" role="radiogroup" aria-label={text("parts", "layout")} style:--index={VIEWS.indexOf(view)} style:--count={VIEWS.length}>
+              <span class="set-thumb" aria-hidden="true"></span>
+              {#each VIEWS as option (option)}
+                <button type="button" class="set-choice-option ghost press sm bold" role="radio" aria-checked={view === option} disabled={!can(VIEW_EVENT) || busy} onclick={() => (view = option)}>{text("layout", option)}</button>
+              {/each}
+            </div>
+            <div class="reveal" class:open={view === "gallery"}>
+              <div class="clip">
+                <div class="set-panel row-nw align-centre gap-lg">
+                  <span class="col flex-max">
+                    <span class="md option-name">{text("gifs_title")}</span>
+                    <span class="sm faint">{text("gifs_hint")}</span>
+                  </span>
+                  <Toggle checked={gifs} label={text("gifs_title")} disabled={!can(VIEW_EVENT) || busy} onchange={(value) => (gifs = value)} />
+                </div>
+              </div>
+            </div>
+          </section>
+        {/if}
         {#if alias}
           <div class="set-section col" data-part="address">
             <h3 class="set-heading">{text("address")}</h3>

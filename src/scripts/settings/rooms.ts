@@ -2,6 +2,16 @@ import { CALL_ROOM_TYPES, KEYS_TYPE, RTC_MEMBER_TYPE } from "../matrix/utilities
 import { CALL_MEMBER } from "../matrix/utilities/content";
 import type { PowerLevels } from "../matrix/types";
 
+export const GALLERY_TYPES = ["chat.skye.gallery", "chat.commet.photo_album"];
+export const VIEW_EVENT = "chat.skye.view";
+
+export type RoomView = "chat" | "gallery";
+
+export const gifsOf = (room: { state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined) => room?.state[VIEW_EVENT]?.[""]?.content?.gifs !== false;
+
+export const viewOf = (room: { roomType?: string; state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined): RoomView =>
+  ((room?.state[VIEW_EVENT]?.[""]?.content?.view as RoomView | undefined) ?? (GALLERY_TYPES.includes(room?.roomType ?? "") ? "gallery" : "chat"));
+
 export type RoomAccess = "send" | "react" | "invite" | "call";
 
 export type RoomPreset = { id: string; deny: RoomAccess[] };
@@ -39,12 +49,27 @@ export const ROOM_KINDS: RoomKind[] = [
       { id: "listen", deny: ["send"] },
     ],
   },
+  {
+    id: "gallery",
+    type: GALLERY_TYPES[0],
+    ready: true,
+    access: MESSAGING,
+    presets: [
+      { id: "shared", deny: [] },
+      { id: "showcase", deny: ["send"] },
+    ],
+  },
+  { id: "forum", type: "chat.skye.forum", ready: false, access: MESSAGING, presets: [] },
+  { id: "calendar", type: "chat.skye.calendar", ready: false, access: MESSAGING, presets: [] },
+  { id: "wiki", type: "chat.skye.wiki", ready: false, access: MESSAGING, presets: [] },
+  { id: "board", type: "chat.skye.board", ready: false, access: MESSAGING, presets: [] },
+  { id: "library", type: "chat.skye.library", ready: false, access: MESSAGING, presets: [] },
 ];
 
 export const ROOM_KINDS_FOLDED = 5;
 
 export const kindOfType = (type: string | undefined) =>
-  ROOM_KINDS.find((kind) => (kind.type ? kind.type === type || (kind.id === "voice" && CALL_ROOM_TYPES.includes(type ?? "")) : !type)) ?? ROOM_KINDS[0];
+  ROOM_KINDS.find((kind) => (kind.type ? kind.type === type || (kind.id === "voice" && CALL_ROOM_TYPES.includes(type ?? "")) || (kind.id === "gallery" && GALLERY_TYPES.includes(type ?? "")) : !type)) ?? ROOM_KINDS[0];
 
 export const accessOf = (kind: RoomKind, preset: RoomPreset) =>
   Object.fromEntries(kind.access.map((key) => [key, !preset.deny.includes(key)])) as Record<RoomAccess, boolean>;

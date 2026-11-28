@@ -54,11 +54,14 @@
     readonly: SETTINGS_ICONS.privacy,
     open: SETTINGS_ICONS.headphones,
     listen: SETTINGS_ICONS.speaker,
+    shared: MENU_ICONS.image,
+    showcase: MENU_ICONS.star,
   };
 
   const preset = $derived(presetOf(kind, access));
   const presetItems = $derived<MenuItem[]>(kind.presets.map((item) => ({ id: item.id, label: text("presets", item.id, "name"), icon: PRESET_ICONS[item.id], selected: preset?.id === item.id, run: () => apply(item) })));
-  const shown = $derived(expanded ? ROOM_KINDS : ROOM_KINDS.slice(0, ROOM_KINDS_FOLDED));
+  const available = ROOM_KINDS.filter((entry) => entry.ready);
+  const shown = $derived(expanded ? available : available.slice(0, ROOM_KINDS_FOLDED));
   const slug = $derived(name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^\p{L}\p{N}_-]/gu, ""));
 
   const exit = dismissible(() => onclose());
@@ -135,21 +138,20 @@
         <div class="fold" style:height="{grid}px">
           <div class="kinds" bind:offsetHeight={grid}>
             {#each shown as entry (entry.id)}
-              <button type="button" class="kind ghost press col gap-xs" class:selected={kind.id === entry.id} class:soon={!entry.ready} aria-pressed={kind.id === entry.id} aria-disabled={!entry.ready} animate:flip={{ duration: 340, easing: fluid }} in:haze onclick={() => choose(entry)}>
+              <button type="button" class="kind ghost press col gap-xs" class:selected={kind.id === entry.id} aria-pressed={kind.id === entry.id} animate:flip={{ duration: 340, easing: fluid }} in:haze onclick={() => choose(entry)}>
                 <span class="row-nw align-centre gap-sm">
                   <span class="glyph row-nw centre">{@render glyph(entry, 20)}</span>
-                  {#if !entry.ready}<span class="badge xs bold">{text("soon")}</span>{/if}
                 </span>
                 <span class="sm bold">{text("kinds", entry.id, "name")}</span>
                 <span class="xs faint">{text("kinds", entry.id, "hint")}</span>
               </button>
             {/each}
-            {#if ROOM_KINDS.length > ROOM_KINDS_FOLDED}
+            {#if available.length > ROOM_KINDS_FOLDED}
             <button type="button" class="kind more ghost press col centre gap-xs" onclick={() => (expanded = !expanded)}>
               {#key expanded}
                 <span class="glyph plain row-nw centre haze"><Icon d={ROOM_ICONS[expanded ? "less" : "more"]} size={20} /></span>
               {/key}
-              <MorphText class="sm bold" text={expanded ? text("less") : text("more").replace("{count}", String(ROOM_KINDS.length - ROOM_KINDS_FOLDED))} />
+              <MorphText class="sm bold" text={expanded ? text("less") : text("more").replace("{count}", String(available.length - ROOM_KINDS_FOLDED))} />
             </button>
             {/if}
           </div>
@@ -330,25 +332,13 @@
     background-color: var(--colours-surface);
   }
 
-  .kind:active:not(.soon) {
+  .kind:active {
     scale: var(--press, 0.97);
   }
 
   .kind.selected {
     background-color: var(--colours-accent-faint);
     box-shadow: inset 0 0 0 1px var(--colours-accent);
-  }
-
-  .kind.soon {
-    cursor: default;
-  }
-
-  .kind.soon > * {
-    opacity: 0.45;
-  }
-
-  .kind.soon .badge {
-    opacity: 1;
   }
 
   .kind.more {
@@ -373,14 +363,6 @@
   .glyph.plain {
     color: inherit;
     background-color: transparent;
-  }
-
-  .badge {
-    margin-left: auto;
-    padding: 2px 8px;
-    border-radius: var(--azure-radius-pill);
-    color: var(--colours-text-muted);
-    background-color: var(--colours-surface-raised);
   }
 
   .hash {
