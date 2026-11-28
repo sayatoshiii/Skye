@@ -17,6 +17,7 @@
     onclose,
     children,
     actions,
+    footer,
   }: {
     title: string;
     body?: string;
@@ -28,6 +29,7 @@
     onclose: () => void;
     children?: Snippet;
     actions?: Snippet;
+    footer?: Snippet;
   } = $props();
 
   const id = `confirm-${Math.random().toString(36).slice(2)}`;
@@ -49,6 +51,9 @@
     </header>
     {#if body}<p class="muted body"><KeyText text={body} /></p>{/if}
     {@render children?.()}
+    {#if footer}
+      {@render footer()}
+    {:else}
     <div class="actions row gap-sm">
       <Button variant="secondary" disabled={busy} onclick={close}>{cancelLabel}</Button>
       {#if actions}
@@ -57,6 +62,7 @@
         <Button variant={tone} loading={busy} autofocus onclick={onconfirm}>{confirmLabel}</Button>
       {/if}
     </div>
+    {/if}
   </div>
 </div>
 <span class="portal-anchor" hidden></span>

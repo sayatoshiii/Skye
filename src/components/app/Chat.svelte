@@ -124,6 +124,7 @@
   import Skeleton from "../ui/Skeleton.svelte";
   import { clock, exactDate, isFancy, plainDates, whenLabel } from "../../scripts/misc/when";
   import RoomLinkDialog from "./RoomLinkDialog.svelte";
+  import { canInvite, inviting } from "../../scripts/matrix/utilities/invite";
   import FriendlyHearts from "./FriendlyHearts.svelte";
   import { heartsOn, isFriendly } from "../../scripts/misc/hearts";
   import { setFriendlyHearts } from "../../scripts/settings/media";
@@ -223,7 +224,7 @@
   let pinsOpen = $state(false);
   let headerWidth = $state(0);
   const SLOT = 48;
-  const foldable = $derived(["settings", "threads", "pins", ...($currentRoom?.isDirect ? ["call"] : []), "members"]);
+  const foldable = $derived(["invite", "settings", "threads", "pins", ...($currentRoom?.isDirect ? ["call"] : []), "members"]);
   const folded = $derived.by(() => {
     if (!headerWidth) return new Set<string>();
     const free = headerWidth - (innerWidth < 768 ? 48 + 44 : 148) - 120 - 32 - (VIEW_ICONS[viewOf($currentRoom)] ? SLOT : 0);
@@ -235,6 +236,7 @@
     ...(folded.has("members") ? [{ id: "more-members", label: text("navigation", "open_members"), icon: MENU_ICONS.profile, run: () => onmembers?.() }] : []),
     ...(folded.has("call") ? [{ id: "more-call", label: text("voice", $voice?.roomId === roomId ? "disconnect" : "call"), icon: $voice?.roomId === roomId ? SETTINGS_ICONS.hangup : SETTINGS_ICONS.call, danger: $voice?.roomId === roomId, run: () => void ($voice?.roomId === roomId ? leaveCall() : placeCall(roomId)) }] : []),
   ] as MenuItem[]).concat(([
+    ...(folded.has("invite") && canInvite($currentRoom, ownUserId) ? [{ id: "more-invite", label: text("invite", "action"), icon: MENU_ICONS.invite, run: () => inviting.set(roomId) }] : []),
     { id: "more-pins", label: pinnedIds.length ? `${text("chat", "pins")} (${pinnedIds.length})` : text("chat", "pins"), icon: MENU_ICONS.pin, run: () => (pinsOpen = true) },
     { id: "more-threads", label: text("chat", "threads"), icon: MENU_ICONS.thread, run: () => (threadView = threadView ? null : { rootId: null }) },
     ...(room?.isDirect ? [] : [{ id: "more-settings", label: text("chat", "room_settings"), icon: MENU_ICONS.settings, separated: true, run: () => openRoomSettings(roomId) }]),
@@ -2023,6 +2025,12 @@
         use:entityMenu={threadsButtonItems}
       >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d={MENU_ICONS.thread} /></svg>
+      </button>
+    {/if}
+    {#if room && canInvite($currentRoom, ownUserId)}
+      {@const inviteId = room.id}
+      <button class="icon ghost press" class:folded={folded.has("invite")} aria-label={text("invite", "action")} aria-haspopup="dialog" use:tooltip={text("invite", "action")} onclick={() => inviting.set(inviteId)}>
+        <Icon d={MENU_ICONS.invite} size={20} />
       </button>
     {/if}
     {#if room && !room.isDirect}

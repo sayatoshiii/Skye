@@ -2,6 +2,9 @@
   import { onMount, type Snippet } from "svelte";
   import BrowseChannels from "../../components/app/BrowseChannels.svelte";
   import RoomPrompts from "../../components/app/RoomPrompts.svelte";
+  import InviteDialog from "../../components/app/InviteDialog.svelte";
+  import { inviting } from "../../scripts/matrix/utilities/invite";
+  import { rooms as roomStore } from "../../scripts/stores/matrix";
   import RoomSettings from "../../components/app/RoomSettings.svelte";
   import Chat from "../../components/app/Chat.svelte";
   import IncomingCall from "../../components/app/IncomingCall.svelte";
@@ -215,6 +218,9 @@
 <MiniProfile />
 <FullProfile />
 <RoomPrompts />
+{#if $inviting}
+  <InviteDialog roomId={$inviting} roomName={$roomStore[$inviting as keyof typeof $roomStore]?.name ?? $inviting} onclose={() => inviting.set(null)} />
+{/if}
 {#if roomSettings.roomId}
   {#key roomSettings.roomId}
     <RoomSettings roomId={roomSettings.roomId} initial={roomSettings.section} onclose={() => (roomSettings.roomId = null)} />

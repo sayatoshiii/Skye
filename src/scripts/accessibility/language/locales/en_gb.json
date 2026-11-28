@@ -1390,6 +1390,25 @@
       "details_tag": "Tag",
       "details_add_note": "Add note"
     },
+    "invite": {
+      "action": "Invite people",
+      "space": "Invite",
+      "title": "Invite to {room}",
+      "search": "Search for people or @user:server",
+      "hint": "Search for people, or type their full Matrix ID.",
+      "searching": "Searching…",
+      "none": "No one found. Try their full Matrix ID, like @name:matrix.org.",
+      "invite": "Invite",
+      "sending": "Inviting…",
+      "sent": "Invited",
+      "retry": "Retry",
+      "member": "Joined",
+      "done": "Done",
+      "link_title": "Or, send a room link to someone",
+      "link_hint": "Anyone with the link can ask to join, as long as the room's join rules allow it.",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
     "calendar": {
       "calendar": "Calendar",
       "view": "View",

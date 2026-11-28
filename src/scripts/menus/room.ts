@@ -5,6 +5,7 @@ import { serverNameFromUserId } from "../matrix/discovery";
 import { canModerate, canSendEvent } from "../matrix/rooms";
 import { toMatrixTo } from "../matrix/utilities/links";
 import { canManageRooms } from "../matrix/utilities/power";
+import { canInvite, inviting } from "../matrix/utilities/invite";
 import { MENU_ICONS, ROOM_ICONS } from "../misc/icons";
 import { placeCall } from "../stores/calls";
 import { hiddenRooms, isRoomHidden, setRoomsHidden } from "../stores/hidden";
@@ -17,7 +18,7 @@ import { compose, type MenuOptions } from "./compose";
 import { ask, askLeave } from "./prompts.svelte";
 import { userActions } from "./user";
 
-export type RoomMenuKey = "person" | "open" | "voice" | "read" | "unread" | "notify" | "settings" | "link" | "id" | "hide" | "leave" | "delete";
+export type RoomMenuKey = "invite" | "person" | "open" | "voice" | "read" | "unread" | "notify" | "settings" | "link" | "id" | "hide" | "leave" | "delete";
 
 const text = (...path: string[]) => getLocalisedText(undefined, ...path) as string;
 
@@ -64,6 +65,7 @@ export const roomActions = (roomId: string, { via, ...options }: MenuOptions<Roo
           { id: "notify-mute", label: text("room_menu", muted ? "notify_unmute" : "notify_mute"), icon: muted ? MENU_ICONS.volume : MENU_ICONS.mute, run: () => setRoomLevel(roomId, muted ? "all" : "mute") },
         ],
       },
+      { key: "invite", group: "manage", when: joined && canInvite(room, get(session)?.userId), item: () => ({ id: "invite", label: text("invite", "action"), icon: MENU_ICONS.invite, run: () => inviting.set(roomId) }) },
       { key: "settings", group: "manage", when: joined && !room?.isDirect, item: () => ({ id: "settings", label: text("room_menu", "settings"), icon: MENU_ICONS.settings, run: () => openRoomSettings(roomId) }) },
       { key: "link", group: "manage", item: () => ({ id: "link", label: text("room_menu", "copy_link"), icon: MENU_ICONS.link, run: () => copied(toMatrixTo(room?.state["m.room.canonical_alias"]?.[""]?.content?.alias ?? roomId, servers), "link_copied", "link") }) },
       { key: "id", group: "manage", item: () => ({ id: "id", label: text("room_menu", "copy_id"), icon: MENU_ICONS.id, run: () => copied(roomId, "id_copied", "id") }) },

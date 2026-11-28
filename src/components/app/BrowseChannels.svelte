@@ -16,7 +16,10 @@
   import { browseSettings, dismissBrowseIntro, type BrowseSettings } from "../../scripts/settings/browse";
   import { hiddenRooms, isRoomHidden, setRoomsHidden } from "../../scripts/stores/hidden";
   import { rooms, session } from "../../scripts/stores/matrix";
-  import { navigation, openRoom } from "../../scripts/stores/navigation.svelte";
+  import { navigation, openRoom, openRoomCreator } from "../../scripts/stores/navigation.svelte";
+  import { canInvite, inviting } from "../../scripts/matrix/utilities/invite";
+  import { canManageRooms } from "../../scripts/matrix/utilities/power";
+  import Icon from "../ui/Icon.svelte";
   import { toEntity } from "../../scripts/stores/entities";
 
   let { onchannels }: { onchannels?: () => void } = $props();
@@ -332,7 +335,13 @@
       <circle cx="17" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2" />
       <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m19.4 15.4 2 2" />
     </svg>
-    <h2 class="md bold truncate title">{text("browse", "title")}</h2>
+    <h2 class="md bold truncate title flex-max">{text("browse", "title")}</h2>
+    {#if roomMap[spaceId] && canInvite(roomMap[spaceId], $session?.userId)}
+      <button type="button" class="icon ghost press" aria-label={text("invite", "action")} aria-haspopup="dialog" use:tooltip={text("invite", "action")} onclick={() => inviting.set(spaceId)}><Icon d={MENU_ICONS.invite} size={20} /></button>
+    {/if}
+    {#if roomMap[spaceId] && canManageRooms(roomMap[spaceId], $session?.userId ?? "")}
+      <button type="button" class="icon ghost press" aria-label={text("space_menu", "create_room")} aria-haspopup="dialog" use:tooltip={text("space_menu", "create_room")} onclick={() => openRoomCreator(spaceId)}><Icon d={MENU_ICONS.add} size={20} /></button>
+    {/if}
   </header>
 
   <div class="scroll flex-max min-0">
@@ -447,6 +456,9 @@
                         {/if}
                       </span>
                     </button>
+                    {#if isJoined(item.roomId) && canInvite(roomMap[item.roomId], $session?.userId)}
+                      <button type="button" class="row-invite ghost press row centre" aria-label={text("invite", "action")} use:tooltip={text("invite", "action")} onclick={() => inviting.set(item.roomId)}><Icon d={MENU_ICONS.invite} size={18} /></button>
+                    {/if}
                     {@render joinControl(item, false)}
                   </li>
                 {/each}
@@ -464,6 +476,22 @@
 {/if}
 
 <style>
+  .row-invite {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--azure-radius-pill);
+    color: var(--colours-text-muted);
+    transition:
+      color 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      background-color 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .row-invite:hover {
+    color: var(--colours-text-strong);
+    background-color: var(--colours-surface-hover);
+  }
+
   .leave-action {
     flex: none;
     padding: var(--azure-spacing-xs) var(--azure-spacing-sm);
@@ -481,6 +509,11 @@
   .browse {
     height: 100%;
     background-color: var(--colours-background);
+    container-type: inline-size;
+  }
+
+  .title {
+    min-width: 0;
   }
 
   .header {
