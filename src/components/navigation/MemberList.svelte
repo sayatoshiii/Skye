@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RollCount from "../ui/RollCount.svelte";
   import { drift, haze } from "../../scripts/misc/haze";
   import { tooltip } from "../../scripts/misc/tooltip";
   import EmojiText from "../ui/EmojiText.svelte";
@@ -156,7 +157,7 @@
             {#if roleIcon(member.role)}<span class="role-icon" aria-hidden="true"><Avatar name={member.role?.name ?? ""} url={roleIcon(member.role)} size="16px" radius="4px" /></span>{/if}
           </button>
         {:else}
-          <h2 class="heading xs bold">{row.name} — {row.count}</h2>
+          <h2 class="heading xs bold">{row.name} — <RollCount value={row.count} /></h2>
         {/if}
       </li>
     {/each}

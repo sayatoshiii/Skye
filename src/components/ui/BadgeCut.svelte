@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RollCount from "./RollCount.svelte";
   import type { Snippet } from "svelte";
   import { formatCount } from "../../scripts/stores/unread";
 
@@ -11,7 +12,7 @@
 <span class="badge-cut" class:on={count > 0} style:--s={`${size}px`} style:--bw={`${width}px`}>
   <span class="badge-cut-body">{@render children()}</span>
   {#if count > 0}
-    <span class="count-pip xs bold" role="img" aria-label={label ?? shown}>{shown}</span>
+    <span class="count-pip xs bold" role="img" aria-label={label ?? shown}><RollCount value={count} text={shown} /></span>
   {/if}
 </span>
 
