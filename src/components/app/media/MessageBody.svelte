@@ -356,6 +356,7 @@
 
   .rich :global(pre) {
     max-width: 100%;
+    contain: inline-size;
     padding: 0;
     overflow: hidden;
     white-space: pre;
