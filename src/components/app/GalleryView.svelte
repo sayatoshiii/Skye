@@ -3,15 +3,18 @@
   import { flip } from "svelte/animate";
   import GalleryViewer from "./GalleryViewer.svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
-  import { haze } from "../../scripts/misc/haze";
+  import { fold, haze, pop } from "../../scripts/misc/haze";
+  import { confetti, glyphsOf } from "../../scripts/misc/confetti";
   import { nearViewport } from "../../scripts/misc/lazy";
+  import { profile } from "../../scripts/misc/usermenu";
   import { clock, plainDates, whenLabel } from "../../scripts/misc/when";
   import { sanitiseFilename } from "../../scripts/matrix/utilities/attachments";
   import Avatar from "../ui/Avatar.svelte";
   import ReactionKey from "../ui/ReactionKey.svelte";
   import RollCount from "../ui/RollCount.svelte";
+  import SortPill from "../ui/SortPill.svelte";
+  import Skeleton from "../ui/Skeleton.svelte";
   import { MENU_ICONS, ROOM_ICONS } from "../../scripts/misc/icons";
-  import { tooltip } from "../../scripts/misc/tooltip";
   import { openEntityMenu } from "../../scripts/misc/entitymenu.svelte";
   import type { MenuItem } from "./MessageMenu.svelte";
   import { fluid } from "../auth/motion";
@@ -50,6 +53,8 @@
   } = $props();
 
   const SORTS: Sort[] = ["date", "popular"];
+
+  const react = (event: MouseEvent, item: T, key: string, own: boolean) => (own || confetti(event.currentTarget as Element, { glyphs: glyphsOf(key) }), onreact(item, key));
 
   let sort = $state<Sort>("date");
   let ascending = $state(false);
@@ -98,7 +103,7 @@
 
   const openView = (event: MouseEvent) => {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    openEntityMenu(viewItems(), box.right - 240, box.bottom + 8);
+    openEntityMenu(viewItems(), box.right, box.bottom + 8, "end");
   };
 
   const boxes = new SvelteMap<string, Gifbox>();
@@ -167,22 +172,7 @@
 
 <div class="gallery flex-max min-0" class:always={view.captions} {@attach measure}>
   {#if shown.length}
-    <div class="overlay">
-      <div class="sorter row-nw align-centre">
-        <div class="modes row-nw" role="radiogroup" aria-label={text("sort")} style:--index={SORTS.indexOf(sort)}>
-          <span class="thumb" aria-hidden="true"></span>
-          {#each SORTS as option (option)}
-            <button type="button" class="mode ghost press xs bold" role="radio" aria-checked={sort === option} onclick={() => (sort = option)}>{text(option)}</button>
-          {/each}
-        </div>
-        <button type="button" class="direction ghost press row centre" class:up={ascending} aria-label={text(ascending ? "ascending" : "descending")} aria-pressed={ascending} use:tooltip={text(ascending ? "ascending" : "descending")} onclick={() => (ascending = !ascending)}>
-          <Icon d={MENU_ICONS.arrow} size={16} />
-        </button>
-        <button type="button" class="direction ghost press row centre" aria-label={text("view")} aria-haspopup="menu" use:tooltip={text("view")} onclick={openView}>
-          <Icon d={MENU_ICONS.settings} size={16} />
-        </button>
-      </div>
-    </div>
+    <SortPill options={SORTS} bind:sort bind:ascending label={text("sort")} labelOf={text} directionLabel={(up) => text(up ? "ascending" : "descending")} viewLabel={text("view")} onview={openView} />
     <ol class="grid" bind:clientWidth={width}>
       {#each shown as item (item.id)}
         {@const box = layout.get(item.id)}
@@ -194,13 +184,15 @@
           {:else}
             <MessageMedia content={item.content} sender={sender.name} ts={item.ts} tile onopen={() => (viewing = shown.indexOf(item))} />
           {/if}
-          <button type="button" class="top row-nw align-centre ghost press" class:own={top.own} aria-pressed={top.own} aria-label={top.label} onclick={() => onreact(item, top.key)}>
-            {#key top.own}<span class="face" class:pop={top.own}><ReactionKey key={top.key} label={top.label} /></span>{/key}{#if top.count}<span class="tally"><RollCount value={top.count} /></span>{/if}
+          <button type="button" class="top row-nw align-centre ghost press" class:own={top.own} aria-pressed={top.own} aria-label={top.label} onclick={(event) => react(event, item, top.key, top.own)}>
+            {#key top.own}<span class="face" in:pop={{ deflate: !top.own }}><ReactionKey key={top.key} label={top.label} /></span>{/key}{#if top.count}<span class="tally" transition:fold><RollCount value={top.count} /></span>{/if}
           </button>
-          <div class="caption col gap-xs" aria-hidden="true">
+          <div class="caption col gap-xs">
             <span class="row-nw align-centre gap-sm min-0">
-              <Avatar name={sender.name} url={sender.avatar} size="20px" radius="50%" />
-              <span class="sm bold truncate">{sender.name}</span>
+              <button type="button" class="who row-nw align-centre gap-sm min-0 ghost" use:profile={{ userId: item.sender }}>
+                <Avatar name={sender.name} url={sender.avatar} size="20px" radius="50%" />
+                <span class="sm bold truncate">{sender.name}</span>
+              </button>
               <span class="xs when">{whenLabel(item.ts, $plainDates, $clock)}</span>
             </span>
             <span class="xs truncate file">{nameOf(item)}</span>
@@ -208,14 +200,17 @@
         </li>
       {/each}
     </ol>
-  {:else if !more}
+  {:else if more}
+    {#key items.length}<span class="sentinel" use:nearViewport={onmore}></span>{/key}
+    <div class="loading"><Skeleton kind="tiles" count={5} /></div>
+  {:else}
     <div class="empty col centre gap-sm" in:haze>
       <span class="glyph row centre"><Icon d={ROOM_ICONS.gallery} size={28} /></span>
       <p class="lg bold">{text("empty_title")}</p>
       <p class="sm muted">{text("empty_body")}</p>
     </div>
   {/if}
-  {#if more}
+  {#if more && shown.length}
     {#key items.length}
       <span class="sentinel" use:nearViewport={onmore}></span>
     {/key}
@@ -224,81 +219,10 @@
 
 <style>
   .gallery {
+    position: relative;
     overflow-y: auto;
     scrollbar-gutter: stable;
     padding: var(--azure-spacing-md);
-  }
-
-  .overlay {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: flex;
-    justify-content: flex-end;
-    align-items: flex-start;
-    height: 0;
-  }
-
-  .sorter {
-    gap: 2px;
-    margin: var(--azure-spacing-sm);
-    padding: 3px;
-    border-radius: var(--azure-radius-pill);
-    border: 1px solid color-mix(in oklab, white 12%, transparent);
-    background-color: color-mix(in oklab, var(--colours-background) 50%, transparent);
-    backdrop-filter: blur(18px) saturate(1.4);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
-  }
-
-  .modes {
-    position: relative;
-    display: grid;
-    grid-auto-columns: 1fr;
-    grid-auto-flow: column;
-  }
-
-  .thumb {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 50%;
-    border-radius: var(--azure-radius-pill);
-    background-color: color-mix(in oklab, white 16%, transparent);
-    translate: calc(var(--index) * 100%) 0;
-    transition: translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-
-  .mode {
-    position: relative;
-    min-width: 72px;
-    padding: 6px 12px;
-    border-radius: var(--azure-radius-pill);
-    color: color-mix(in oklab, white 70%, transparent);
-    transition: color var(--azure-duration-fast) var(--azure-ease-out);
-  }
-
-  .mode[aria-checked="true"],
-  .mode:hover {
-    color: white;
-  }
-
-  .direction {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: white;
-    transition: background-color var(--azure-duration-fast) var(--azure-ease-out);
-  }
-
-  .direction:hover {
-    background-color: color-mix(in oklab, white 12%, transparent);
-  }
-
-  .direction :global(svg) {
-    transition: rotate 420ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-
-  .direction.up :global(svg) {
-    rotate: 180deg;
   }
 
   .grid {
@@ -337,9 +261,9 @@
 
   .top {
     position: absolute;
+    overflow: visible;
     top: var(--azure-spacing-sm);
     right: var(--azure-spacing-sm);
-    gap: 6px;
     height: 30px;
     padding: 0 10px;
     border-radius: var(--azure-radius-pill);
@@ -379,22 +303,11 @@
     transition: scale 160ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
-  .face.pop {
-    animation: pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  @keyframes pop {
-    0% {
-      scale: 0.6;
-    }
-    45% {
-      scale: 1.35;
-    }
-  }
-
   .tally {
-    padding-left: 6px;
-    border-left: 1px solid color-mix(in oklab, white 22%, transparent);
+    display: inline-flex;
+    box-sizing: border-box;
+    padding-left: 13px;
+    background: linear-gradient(color-mix(in oklab, white 22%, transparent), color-mix(in oklab, white 22%, transparent)) 6px 50% / 1px 1.1em no-repeat;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
@@ -431,6 +344,26 @@
     }
   }
 
+  .who {
+    padding: 0;
+    color: inherit;
+  }
+
+  .always .who,
+  .tile:is(:hover, :focus-within) .who {
+    pointer-events: auto;
+  }
+
+  @media (hover: none) {
+    .who {
+      pointer-events: auto;
+    }
+  }
+
+  .who:hover span {
+    text-decoration: underline;
+  }
+
   .when,
   .file {
     flex: none;
@@ -457,6 +390,11 @@
     border-radius: 30%;
     color: var(--colours-accent);
     background-color: var(--colours-accent-faint);
+  }
+
+  .loading {
+    position: absolute;
+    inset: var(--azure-spacing-md);
   }
 
   .sentinel {

@@ -5,6 +5,7 @@
   import { haze } from "../../scripts/misc/haze";
   import { MENU_ICONS } from "../../scripts/misc/icons";
   import { portal } from "../../scripts/misc/portal";
+  import { profile } from "../../scripts/misc/usermenu";
   import { lightbox } from "../../scripts/stores/lightbox";
   import { clock, plainDates, whenLabel } from "../../scripts/misc/when";
   import { gifboxOf } from "../../scripts/settings/gifs";
@@ -13,7 +14,7 @@
   import Avatar from "../ui/Avatar.svelte";
   import Button from "../ui/Button.svelte";
   import Icon from "../ui/Icon.svelte";
-  import RollCount from "../ui/RollCount.svelte";
+  import LikeButton from "../ui/LikeButton.svelte";
   import MessageMedia from "./media/MessageMedia.svelte";
 
   let {
@@ -58,9 +59,22 @@
 
   const step = (by: number) => (index = Math.min(items.length - 1, Math.max(0, index + by)));
 
+  let swept = 0;
+  let resting = 0;
+  let spent = false;
+
+  const onwheel = (event: WheelEvent) => {
+    const now = performance.now();
+    now - resting > 180 && ((swept = 0), (spent = false));
+    resting = now;
+    swept += Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    !spent && Math.abs(swept) >= 40 && ((spent = true), step(Math.sign(swept)));
+  };
+
   const onkeydown = (event: KeyboardEvent) =>
     !$lightbox &&
-    !(event.target as HTMLElement).closest("input, textarea, [contenteditable]") &&
+    !event.defaultPrevented &&
+    (event.key === "Escape" || !(event.target as HTMLElement).closest("input, textarea, [contenteditable]")) &&
     ({ Escape: exit.close, ArrowLeft: () => step(-1), ArrowRight: () => step(1) } as Record<string, () => void>)[event.key]?.();
 </script>
 
@@ -71,7 +85,7 @@
   <button type="button" class="scrim modal-scrim ghost" tabindex="-1" aria-hidden="true" onclick={exit.close}></button>
   {#if item}
     <div class="viewer modal-sheet" role="dialog" aria-modal="true" aria-label={nameOf(item)} tabindex="-1" inert={exit.closing} onanimationend={exit.onanimationend}>
-      <section class="stage" oncontextmenu={(event) => oncontext(event, item)}>
+      <section class="stage" oncontextmenu={(event) => oncontext(event, item)} {onwheel}>
         {#key item.id}
           <div class="media" in:haze={{ blur: 8, scale: 0.98, duration: 360 }}>
             {#if gifboxOf(item.content)}
@@ -95,14 +109,12 @@
       </section>
       <aside class="side col min-0">
         <header class="author row-nw align-centre gap-sm">
-          <Avatar name={sender?.name ?? ""} url={sender?.avatar} size="32px" radius="50%" />
+          <button type="button" class="ghost press row" aria-label={sender?.name} use:profile={{ userId: item.sender }}><Avatar name={sender?.name ?? ""} url={sender?.avatar} size="32px" radius="50%" /></button>
           <span class="col min-0 flex-max">
-            <span class="sm bold truncate">{sender?.name}</span>
+            <button type="button" class="who sm bold truncate ghost" use:profile={{ userId: item.sender }}>{sender?.name}</button>
             <span class="xs faint truncate">{whenLabel(item.ts, $plainDates, $clock)} · {nameOf(item)}</span>
           </span>
-          <button type="button" class="like row-nw align-centre gap-xs sm bold ghost press" class:own={likeOf(item).own} aria-pressed={likeOf(item).own} aria-label={text("like")} onclick={() => onlike(item)}>
-            <Icon d={MENU_ICONS.heart} size={16} />{#if likeOf(item).count}<RollCount value={likeOf(item).count} />{/if}
-          </button>
+          <LikeButton {...likeOf(item)} label={text("like")} onlike={() => onlike(item)} />
           <Button variant="quiet" icon={MENU_ICONS.close} aria-label={text("close")} onclick={exit.close} />
         </header>
         <div class="reacts">{@render reactions(item)}</div>
@@ -225,39 +237,20 @@
 
   .author {
     flex: none;
-    padding: var(--azure-spacing-md);
-    border-bottom: 1px solid var(--colours-outline-hairline);
+    padding: var(--azure-spacing-md) var(--azure-spacing-md) 0;
     color: var(--colours-text-strong);
   }
 
-  .like {
-    flex: none;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: var(--azure-radius-pill);
-    color: var(--colours-text-muted);
-    transition:
-      color 240ms cubic-bezier(0.32, 0.72, 0, 1),
-      background-color 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  .who {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 0;
+    color: inherit;
+    text-align: left;
   }
 
-  .like:hover {
-    color: var(--colours-text-strong);
-    background-color: var(--colours-surface-hover);
-  }
-
-  .like.own {
-    color: var(--colours-danger);
-  }
-
-  .like.own :global(svg) {
-    animation: like-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  @keyframes like-pop {
-    40% {
-      scale: 1.3;
-    }
+  .who:hover {
+    text-decoration: underline;
   }
 
   .reacts {
