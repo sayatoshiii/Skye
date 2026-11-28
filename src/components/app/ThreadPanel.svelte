@@ -1,18 +1,22 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { slide } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { bundledThread, threadRootOf } from "../../scripts/matrix/timeline";
   import type { TimelineEvent } from "../../scripts/matrix/types";
   import { formatBytes, getUploadLimit, isInline, prepareAttachment, sanitiseFilename, uploadAttachment } from "../../scripts/matrix/utilities/attachments";
   import { dismissible } from "../../scripts/misc/dismiss.svelte";
   import { menu } from "../../scripts/misc/entitymenu.svelte";
-  import { stripReplyFallback, toPreviewLine } from "../../scripts/misc/formatting";
+  import { findLinks, stripReplyFallback, toPreviewLine } from "../../scripts/misc/formatting";
+  import { isMxc } from "../../scripts/matrix/utilities/media";
+  import { MEDIA } from "../../scripts/settings/config";
   import { MENU_ICONS } from "../../scripts/misc/icons";
   import { trimPills, type Pill } from "../../scripts/misc/mentions";
-  import { usermenu } from "../../scripts/misc/usermenu";
+  import { profile, usermenu } from "../../scripts/misc/usermenu";
   import { setKeepImageMetadata } from "../../scripts/settings/media";
-  import { mediaSettings } from "../../scripts/settings/media";
-  import { fetchPinnedEvent, fetchThread, fetchThreads, isRedacted, sendMessage, sendRoomMessage, session, type ReplyTarget } from "../../scripts/stores/matrix";
+  import { mediaSettings, setHideRedacted } from "../../scripts/settings/media";
+  import { fetchPinnedEvent, fetchThread, fetchThreads, isRedacted, sendMessage, sendRoomMessage, session, type ReplyTarget, type ThreadTarget } from "../../scripts/stores/matrix";
   import { copied } from "../../scripts/stores/toast";
   import Avatar from "../ui/Avatar.svelte";
   import EmojiText from "../ui/EmojiText.svelte";
@@ -21,6 +25,10 @@
   import MessageMedia from "./media/MessageMedia.svelte";
   import type { MenuItem } from "./MessageMenu.svelte";
   import ThreadSummary from "./ThreadSummary.svelte";
+  import { isGifbox, type GifFavourite } from "../../scripts/settings/gifs";
+  import LinkPreview from "./media/LinkPreview.svelte";
+  import MxcEmbed from "./media/MxcEmbed.svelte";
+  import LikeButton from "../ui/LikeButton.svelte";
 
   let {
     roomId,
@@ -38,6 +46,11 @@
     onclose,
     closing = $bindable(false),
     embedded = false,
+    likeOf,
+    onlike,
+    ongif,
+    previews = false,
+    flow = false,
   }: {
     roomId: string;
     rootId: string | null;
@@ -54,6 +67,11 @@
     onclose: () => void;
     closing?: boolean;
     embedded?: boolean;
+    likeOf?: (eventId: string) => { count: number; own: boolean };
+    onlike?: (eventId: string) => void;
+    previews?: boolean;
+    flow?: boolean;
+    ongif?: (gif: GifFavourite, reply: ReplyTarget | undefined, thread: ThreadTarget, stage: (file: File, extra?: Record<string, unknown>) => void) => void;
   } = $props();
 
   const SHOWN_TYPES = ["m.room.message", "m.room.encrypted", "m.sticker"];
@@ -173,6 +191,7 @@
 
   const startReply = (event: TimelineEvent) => {
     replying = { eventId: event.event_id, sender: event.sender, name: resolveName(event.sender) };
+    for (let id: string | undefined = event.event_id; id; id = tree.parent.get(id)) expanded[id] = true;
     field?.focus();
   };
 
@@ -184,10 +203,31 @@
     const relation = event.content["m.relates_to"];
     return relation?.is_falling_back ? undefined : (relation?.["m.in_reply_to"]?.event_id as string | undefined);
   };
+  const NESTING = 1;
+
+  let expanded = $state<Record<string, boolean>>({});
+
+  const tree = $derived.by(() => {
+    const byId = new Map(replies.map((event) => [event.event_id, event]));
+    const depth = new Map<string, number>();
+    const parent = new Map<string, string>();
+    const children = new Map<string, TimelineEvent[]>();
+    replies.forEach((event) => {
+      const target = quoted(event);
+      const known = target && target !== rootId && byId.has(target) ? target : undefined;
+      const anchor = known && (depth.get(known)! >= NESTING ? parent.get(known)! : known);
+      depth.set(event.event_id, anchor ? depth.get(anchor)! + 1 : 0);
+      anchor && (parent.set(event.event_id, anchor), children.set(anchor, [...(children.get(anchor) ?? []), event]));
+    });
+    const total = (id: string): number => (children.get(id) ?? []).reduce((sum, child) => sum + 1 + total(child.event_id), 0);
+    return { top: replies.filter((event) => !parent.has(event.event_id)), children, parent, total };
+  });
+
   const findReply = (eventId: string) => (eventId === rootId ? shownRoot : replies.find((event) => event.event_id === eventId)) ?? null;
 
   const itemsFor = (event: TimelineEvent, isRoot: boolean): MenuItem[] => [
     ...(!isRoot && !event.redacted && !event.event_id.startsWith("~") ? [{ id: "thread-reply", label: text("chat", "reply"), icon: MENU_ICONS.reply, run: () => startReply(event) }] : []),
+    ...(event.redacted ? [{ id: "thread-hide-redacted", label: text("chat", "hide_redacted"), icon: MENU_ICONS.hide, run: () => setHideRedacted(true) }] : []),
     ...(isRoot ? [{ id: "thread-jump", label: text("chat", "jump_to_root"), icon: MENU_ICONS.jump, run: () => onjump(event.event_id) }] : []),
     ...(plainText(event) ? [{ id: "thread-copy", label: text("chat", "copy_text"), icon: MENU_ICONS.copy, run: () => copied(stripReplyFallback(String(event.content.body))) }] : []),
     ...(event.event_id.startsWith("~")
@@ -245,7 +285,7 @@
       item.error = undefined;
       try {
         const prepared = await prepareAttachment(item.file, !keepImageMetadata);
-        const content = await uploadAttachment(active, prepared, encrypted, (value) => (item.progress = value));
+        const content = await uploadAttachment(active, prepared, encrypted, (value) => (item.progress = value), undefined, item.extra);
         await sendRoomMessage(content, reply, roomId, thread);
         removePending(item.id);
       } catch {
@@ -270,10 +310,23 @@
     draft = "";
   };
 
+  const sendGif = (gif: GifFavourite) => {
+    if (!rootId || !ongif) return;
+    const reply = replying ? { eventId: replying.eventId, sender: replying.sender } : undefined;
+    const thread = { rootId, latestId };
+    stuck = true;
+    replying = null;
+    ongif(gif, reply, thread, async (file, extra) => {
+      await addFiles([file]);
+      const item = pending.at(-1);
+      item && !item.error && ((item.extra = extra), upload([item], reply, thread));
+    });
+  };
+
   const formatStamp = (ts: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(ts);
 
   const onkeydown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || replying || document.querySelector("[role=menu]")) return;
+    if (event.key !== "Escape" || embedded || event.defaultPrevented || replying || document.querySelector("[role=menu]")) return;
     event.preventDefault();
     event.stopPropagation();
     exit.close();
@@ -281,7 +334,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class="thread col" class:embedded class:closing={exit.closing} aria-label={text("chat", rootId ? "thread" : "threads")} inert={exit.closing} onanimationend={exit.onanimationend} {onkeydown}>
+<aside class="thread col" class:embedded class:flow class:closing={exit.closing} aria-label={text("chat", rootId ? "thread" : "threads")} inert={exit.closing} onanimationend={exit.onanimationend} {onkeydown}>
   <header class="head row-nw align-centre gap-sm" use:menu={headItems}>
     {#if rootId && !embedded}
       <button type="button" class="icon-button ghost press" aria-label={text("chat", "all_threads")} onclick={onlist}>
@@ -305,7 +358,7 @@
   </header>
 
   {#if rootId}
-    <ol class="list col flex-max min-0" style:padding-bottom="{dockHeight + 32}px" bind:this={list} {onscroll}>
+    <ol class="list col flex-max min-0" class:edge-fade={embedded && !flow} style:padding-bottom={flow ? null : `${dockHeight + 32}px`} bind:this={list} {onscroll}>
       {#if embedded}
       {:else if shownRoot}
         {@render entry(shownRoot, true)}
@@ -321,8 +374,8 @@
       {#if next}
         <li class="row centre"><button type="button" class="more ghost press xs bold" disabled={loading} onclick={loadOlder}>{text("chat", "thread_older")}</button></li>
       {/if}
-      {#each replies as event (event.txnId ?? event.event_id)}
-        {@render entry(event, false)}
+      {#each embedded ? tree.top : replies as event (event.txnId ?? event.event_id)}
+        {#if embedded}{@render branch(event)}{:else}{@render entry(event, false)}{/if}
       {:else}
         {#if loading}
           <li class="note row centre"><span class="dots row-nw gap-sm" aria-label={text("chat", "loading_history")}><span></span><span></span><span></span></span></li>
@@ -347,6 +400,7 @@
         oncancelreply={() => (replying = null)}
         onfiles={addFiles}
         onremove={removePending}
+        ongif={ongif && sendGif}
         oneditlast={() => false}
         onmetadata={setKeepImageMetadata}
       />
@@ -384,11 +438,30 @@
   {/if}
 </aside>
 
-{#snippet entry(event: TimelineEvent, isRoot: boolean)}
+{#snippet branch(event: TimelineEvent)}
+  {@const nested = tree.children.get(event.event_id) ?? []}
+  {@render entry(event, false, tree.parent.get(event.event_id))}
+  {#if nested.length}
+    <li class="nest col">
+      <button type="button" class="toggle row-nw align-centre gap-sm xs bold ghost press" aria-expanded={!!expanded[event.event_id]} onclick={() => (expanded[event.event_id] = !expanded[event.event_id])}>
+        <span class="line"></span>{text("chat", expanded[event.event_id] ? "hide_replies" : tree.total(event.event_id) === 1 ? "view_reply" : "view_replies").replace("{count}", String(tree.total(event.event_id)))}
+      </button>
+      {#if expanded[event.event_id]}
+        <ol class="col" transition:slide={{ duration: 320, easing: cubicOut }}>
+          {#each nested as child (child.txnId ?? child.event_id)}{@render branch(child)}{/each}
+        </ol>
+      {/if}
+    </li>
+  {/if}
+{/snippet}
+
+{#snippet entry(event: TimelineEvent, isRoot: boolean, shownParent?: string)}
   {@const sender = getSender(event.sender)}
-  {@const replyTo = quoted(event)}
+  {@const plain = typeof event.content.body === "string" && !event.redacted ? stripReplyFallback(event.content.body) : ""}
+  {@const links = plain && !isMedia(event) ? findLinks(plain).slice(0, MEDIA.maxPreviewLinks) : []}
+  {@const replyTo = shownParent && quoted(event) === shownParent ? undefined : quoted(event)}
   <li class="entry row-nw gap-md" class:root-entry={isRoot} class:sending={event.localStatus === "sending"} class:failed={event.localStatus === "failed"} data-event-id={event.event_id} use:menu={() => itemsFor(event, isRoot)}>
-    <button type="button" class="avatar ghost press" data-profile-trigger use:usermenu={{ userId: event.sender, roomId }} aria-label={text("user_profile", "open").replace("{name}", sender.name)}>
+    <button type="button" class="avatar ghost press" use:profile={{ userId: event.sender, roomId }} aria-label={text("user_profile", "open").replace("{name}", sender.name)}>
       <Avatar name={sender.name} url={sender.avatar} size="32px" radius="50%" />
     </button>
     <div class="col min-0 flex-max gap-xs">
@@ -405,7 +478,7 @@
         </span>
       {/if}
       <div class="meta row-nw align-baseline gap-sm min-0">
-        <span class="name sm bold truncate"><EmojiText text={sender.name} /></span>
+        <button type="button" class="name sm bold truncate ghost" use:profile={{ userId: event.sender, roomId }}><EmojiText text={sender.name} /></button>
         <time class="xs faint truncate" datetime={new Date(event.origin_server_ts).toISOString()}>{formatStamp(event.origin_server_ts)}</time>
       </div>
       <div class="body sm selectable">
@@ -417,14 +490,24 @@
           <MessageMedia content={event.content} sticker />
         {:else if isMedia(event)}
           <MessageMedia content={event.content} sender={sender.name} ts={event.origin_server_ts} />
+        {:else if links.length === 1 && isGifbox(links[0]) && plain.trim() === links[0]}
         {:else if typeof event.content.body === "string"}
           <p><MessageBody content={event.content} {ownUserId} {resolveName} />{#if event.edited}<span class="xs faint"> {text("chat", "edited")}</span>{/if}</p>
         {:else}
           <p class="faint">{text("chat", "unsupported").replace("{type}", String(event.content.msgtype ?? event.type))}</p>
         {/if}
+        {#each links as link (link)}
+          {#if isMxc(link)}<MxcEmbed url={link} sender={event.sender} ts={event.origin_server_ts} />{:else}<LinkPreview url={link} ts={event.origin_server_ts} {previews} />{/if}
+        {/each}
         {#if event.localStatus === "failed"}<p class="xs danger">{text("chat", "failed")}</p>{/if}
       </div>
+      {#if embedded && !isRoot && !event.redacted}
+        <button type="button" class="reply-link xs bold ghost press" onclick={() => startReply(event)}>{text("chat", "reply")}</button>
+      {/if}
     </div>
+    {#if embedded && likeOf && onlike && !isRoot && !event.redacted && !event.event_id.startsWith("~")}
+      <LikeButton {...likeOf(event.event_id)} label={text("gallery", "like")} onlike={() => onlike(event.event_id)} />
+    {/if}
   </li>
 {/snippet}
 
@@ -455,6 +538,60 @@
 
   .thread.embedded .head {
     display: none;
+  }
+
+  .thread.flow {
+    flex: 1 0 auto;
+    height: auto;
+  }
+
+  .flow .list {
+    flex: none;
+    overflow: visible;
+  }
+
+  .flow :global(.composer) {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-top: var(--azure-spacing-xl);
+    background: linear-gradient(transparent, var(--colours-background) var(--azure-spacing-xl));
+  }
+
+  .nest {
+    padding-left: 44px;
+  }
+
+  .nest ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .toggle {
+    align-self: flex-start;
+    padding: 4px 0;
+    color: var(--colours-text-muted);
+    transition: color var(--azure-duration-fast) var(--azure-ease-out);
+  }
+
+  .toggle:hover,
+  .reply-link:hover {
+    color: var(--colours-text-strong);
+  }
+
+  .toggle .line {
+    width: 24px;
+    height: 1px;
+    background-color: currentColor;
+    opacity: 0.5;
+  }
+
+  .reply-link {
+    align-self: flex-start;
+    padding: 0;
+    color: var(--colours-text-muted);
+    transition: color var(--azure-duration-fast) var(--azure-ease-out);
   }
 
   .thread.closing {
@@ -559,6 +696,16 @@
 
   .name {
     color: var(--colours-text-strong);
+  }
+
+  button.name {
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  button.name:hover {
+    text-decoration: underline;
   }
 
   .body {
