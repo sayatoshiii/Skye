@@ -1594,7 +1594,7 @@
   let roomLink = $state.raw<RoomLink | null>(null);
 
   const onmentionclick = (event: MouseEvent) => {
-    const plain = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href*='matrix.to/#/']");
+    const plain = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href*='matrix.to/#/'], a[href^='matrix:']");
     const parsed = plain && !plain.dataset.roomId && parseRoomLink(plain.href);
     const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.mention");
     if (anchor?.dataset.roomId || parsed) {
@@ -1603,7 +1603,7 @@
       const known = Object.values($rooms).find((room) => room.membership === "join" && (room.roomId === id || room.state["m.room.canonical_alias"]?.[""]?.content?.alias === id));
       return known ? openJoined(known.roomId) : (roomLink = parsed || parseRoomLink(anchor!.href) || { target: id, kind: id.startsWith("#") ? "alias" : "id", via: [] });
     }
-    const match = anchor?.href.match(/matrix\.to\/#\/(@[^/?]+)/);
+    const match = anchor?.href.match(/matrix\.to\/#\/(@[^/?]+)/) ?? anchor?.href.match(/^matrix:u\/([^/?]+)/i)?.map((part, index) => (index ? `@${part}` : part));
     if (!anchor || !match) return;
     event.preventDefault();
     anchor.dataset.profileTrigger = "";

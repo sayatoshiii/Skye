@@ -16,3 +16,13 @@ native &&
       external && (event.preventDefault(), import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(anchor!.href)).catch(() => undefined));
     },
   );
+
+const MATRIX_LINK = /^(matrix:|https:\/\/matrix\.to\/#\/)/;
+
+typeof document !== "undefined" &&
+  document.addEventListener("auxclick", (event) => {
+    const anchor = event.button === 1 ? (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]") : null;
+    if (!anchor || (!native && !MATRIX_LINK.test(anchor.href))) return;
+    event.preventDefault();
+    MATRIX_LINK.test(anchor.href) || !EXTERNAL.test(anchor.href) ? anchor.click() : import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(anchor.href)).catch(() => undefined);
+  });
