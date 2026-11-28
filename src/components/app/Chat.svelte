@@ -640,10 +640,15 @@
       : text("chat", `react_crowd_${TYPING_CROWDS.findLastIndex((least) => group.senders.length >= least)}`)
     ).replace("{emoji}", keyLabel(group.key, group.shortcode));
 
+  const inflight = new Map<string, Promise<string>>();
+
   const toggleReaction = (eventId: string, key: string) => {
     const group = reactions.get(eventId)?.find((item) => item.key === key);
-    if (group?.own) return void (group.own.startsWith("~") || redactMessage(group.own).catch(() => undefined));
-    sendReaction(eventId, key, undefined, group?.shortcode?.slice(1, -1)).catch(() => undefined);
+    const slot = `${eventId}\u0000${key}`;
+    if (group?.own) return void (group.own.startsWith("~") ? inflight.get(slot) : Promise.resolve(group.own))?.then(redactMessage).catch(() => undefined);
+    const sending = sendReaction(eventId, key, undefined, group?.shortcode?.slice(1, -1));
+    inflight.set(slot, sending);
+    sending.catch(() => undefined).finally(() => inflight.get(slot) === sending && inflight.delete(slot));
   };
 
   const pickReaction = (unicode: string) => {
