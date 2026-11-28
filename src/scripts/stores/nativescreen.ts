@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { writable } from "svelte/store";
-import { native } from "../misc/native";
+import { embedPort, native } from "../misc/native";
 
 const none = () => undefined;
 
@@ -153,3 +153,46 @@ export const askShare = async () => {
 };
 
 export const answerShare = (choice: ShareChoice | null) => (sharePicker.set(null), answer?.(choice), (answer = null));
+
+type Generator = MediaStreamTrack & { writable: WritableStream<VideoFrame> };
+declare const MediaStreamTrackGenerator: new (init: { kind: "video" }) => Generator;
+
+const frames = async (reader: ReadableStreamDefaultReader<Uint8Array>, emit: (frame: Uint8Array, codedWidth: number, codedHeight: number) => void) => {
+  const head = new Uint8Array(8);
+  const size = new DataView(head.buffer);
+  let body = new Uint8Array(0);
+  let target = head;
+  let filled = 0;
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    const chunk = read.value;
+    for (let at = 0; at < chunk.length; ) {
+      const take = Math.min(target.length - filled, chunk.length - at);
+      target.set(chunk.subarray(at, at + take), filled);
+      at += take;
+      filled += take;
+      if (filled < target.length) continue;
+      const [width, height] = [size.getUint32(0, true), size.getUint32(4, true)];
+      const length = width * height * 1.5;
+      target === head ? (body.length !== length && (body = new Uint8Array(length)), (target = body)) : (emit(body, width, height), (target = head));
+      filled = 0;
+    }
+  }
+};
+
+export const captureScreen = async (choice: ShareChoice) => {
+  const fail = (error: unknown) => {
+    throw Object.assign(new Error(String(error)), { name: String(error) === "cancelled" ? "AbortError" : "NotReadableError" });
+  };
+  await invoke("screen_video_capture", { window: choice.surface === "window", height: choice.height, fps: choice.fps }).catch(fail);
+  const abort = new AbortController();
+  const response = await fetch(`http://127.0.0.1:${await embedPort}/screen/live`, { signal: abort.signal, cache: "no-store" }).catch(fail);
+  if (!response.ok || !response.body) return (invoke("screen_video_release").catch(none), fail(await response.text()));
+  const track = new MediaStreamTrackGenerator({ kind: "video" });
+  const writer = track.writable.getWriter();
+  const halt = track.stop.bind(track);
+  track.stop = () => (abort.abort(), invoke("screen_video_release").catch(none), halt());
+  frames(response.body.getReader(), (frame, codedWidth, codedHeight) => writer.desiredSize! > 0 && writer.write(new VideoFrame(frame, { format: "I420", codedWidth, codedHeight, timestamp: Math.round(performance.now() * 1000) })).catch(none))
+    .catch(none)
+    .finally(() => track.readyState === "live" && (halt(), track.dispatchEvent(new Event("ended"))));
+  return track;
+};

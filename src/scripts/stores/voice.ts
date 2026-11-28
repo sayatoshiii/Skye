@@ -41,7 +41,7 @@ import { decryptPreview, redactRoomEvent, registerLiveSyncHook, registerSyncHook
 import { toast, toastKey } from "./toast";
 import { voiceUsers } from "./presence";
 import { native } from "../misc/native";
-import { askShare, bridgePublisher, screenShared, shareAudio } from "./nativescreen";
+import { askShare, bridgePublisher, captureScreen, screenShared, shareAudio } from "./nativescreen";
 import { NativeRoom, webInput, nativeDevices, nativeLevels, nativeTuning, nativeVoice, nativeVoices } from "./nativeroom";
 import { getLocalisedText } from "../accessibility/language/translation";
 import { onWake, vlog } from "./voicelog";
@@ -799,9 +799,7 @@ export const toggleScreen = () => {
   const portalShare = async () => {
     const choice = await askShare();
     if (!choice) throw Object.assign(new Error("cancelled"), { name: "AbortError" });
-    const id = `${choice.surface}:0:0`;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: id, maxFrameRate: choice.fps, ...(choice.height ? { maxHeight: choice.height } : {}) } } } as MediaStreamConstraints);
-    const track = stream.getVideoTracks()[0];
+    const track = await captureScreen(choice);
     track.contentHint = choice.mode === "text" ? "detail" : "motion";
     const publication = await link!.room.localParticipant.publishTrack(track, { source: "screen_share" as Track.Source, simulcast: false, videoEncoding: { maxBitrate: choice.mode === "text" ? 2_500_000 : 6_000_000, maxFramerate: choice.fps } });
     track.addEventListener("ended", () => link!.room.localParticipant.unpublishTrack(track));

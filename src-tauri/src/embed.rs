@@ -36,8 +36,9 @@ fn answer(mut stream: TcpStream) {
   let target = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
   let path = target.split('?').next().unwrap_or("/").to_owned();
   #[cfg(target_os = "linux")]
-  if let Some((route, id)) = path.strip_prefix('/').and_then(|rest| rest.split_once('/')).filter(|(route, _)| ["thumb", "info", "live"].contains(route)) {
+  if let Some((route, id)) = path.strip_prefix('/').and_then(|rest| rest.split_once('/')).filter(|(route, _)| ["thumb", "info", "live", "screen"].contains(route)) {
     let _ = match route {
+      "screen" => crate::screencast::feed(stream),
       "live" => live(&mut stream, id, target.split_once("?t=").and_then(|(_, time)| time.split('&').next()?.parse::<f64>().ok()).unwrap_or(0.0).max(0.0)).or_else(|error| write!(stream, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{error}", error.len()).map_err(|error| error.to_string())),
       "thumb" => match probe(id) {
         Ok((frame, _)) => write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", frame.len()).and_then(|_| stream.write_all(&frame)).map_err(|error| error.to_string()),
