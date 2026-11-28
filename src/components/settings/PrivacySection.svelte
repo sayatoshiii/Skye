@@ -223,7 +223,7 @@
       <input class="field" bind:value={entered} autocomplete="off" spellcheck="false" aria-label={text("recovery")} placeholder={text("enter_placeholder")} />
     </form>
     {#snippet actions()}
-      <button type="submit" form="settings-recovery-enter" class="button primary" disabled={!entered.trim() || busy}>{text("unlock")}</button>
+      <Button type="submit" form="settings-recovery-enter" variant="primary" disabled={!entered.trim()} loading={busy}>{text("unlock")}</Button>
     {/snippet}
   </ConfirmDialog>
 {/if}

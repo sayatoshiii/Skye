@@ -238,7 +238,7 @@
 
     <footer class="actions">
       <Button large disabled={busy} onclick={close}>{text("cancel")}</Button>
-      <Button large variant="primary" disabled={!slug || busy} onclick={create}>{text(busy ? "creating" : "create")}</Button>
+      <Button large variant="primary" disabled={!slug} loading={busy} onclick={create}>{text("create")}</Button>
     </footer>
   </div>
 </div>

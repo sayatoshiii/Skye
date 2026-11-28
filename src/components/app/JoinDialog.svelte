@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { joinRoom, knockRoom } from "../../scripts/matrix/utilities/hierarchy";
   import { parseRoomLink, type RoomLink } from "../../scripts/matrix/utilities/links";
@@ -312,9 +313,7 @@
             </div>
             <footer class="foot row-nw align-centre gap-sm">
               <button type="button" class="link ghost press md bold" onclick={() => go("start")} disabled={busy}>{text("create", "back")}</button>
-              <button type="submit" class="button large primary row-nw align-centre gap-sm" disabled={status !== "ready" && !busy} aria-busy={busy}>
-                {#if busy}<span class="spinner" aria-hidden="true"></span>{text("join", "joining")}{:else}{actionLabel}{/if}
-              </button>
+              <Button type="submit" large variant="primary" disabled={status !== "ready" && !busy} loading={busy}>{actionLabel}</Button>
             </footer>
           </form>
         {:else if step === "audience"}
@@ -367,9 +366,7 @@
             </div>
             <footer class="foot row-nw align-centre gap-sm">
               <button type="button" class="link ghost press md bold" onclick={() => go("audience")} disabled={creating}>{text("create", "back")}</button>
-              <button type="submit" class="button large primary row-nw align-centre gap-sm" disabled={!effectiveName.trim() || creating} aria-busy={creating}>
-                {#if creating}<span class="spinner" aria-hidden="true"></span>{text("create", "creating")}{:else}{text("create", "create")}{/if}
-              </button>
+              <Button type="submit" large variant="primary" disabled={!effectiveName.trim()} loading={creating}>{text("create", "create")}</Button>
             </footer>
           </form>
         {/if}

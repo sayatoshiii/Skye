@@ -2,6 +2,7 @@
   import { getContext } from "svelte";
   import type { MenuItem } from "../app/MessageMenu.svelte";
   import { menu } from "../../scripts/misc/entitymenu.svelte";
+  import LoadingDots from "../ui/LoadingDots.svelte";
 
   let {
     open,
@@ -10,6 +11,7 @@
     resetLabel,
     saveLabel,
     disabled = false,
+    floating = false,
     items,
     onreset,
     onsave,
@@ -20,6 +22,7 @@
     resetLabel: string;
     saveLabel: string;
     disabled?: boolean;
+    floating?: boolean;
     items?: () => MenuItem[];
     onreset: () => void;
     onsave: () => void;
@@ -30,17 +33,19 @@
   let bar: HTMLDivElement | undefined = $state();
 
   $effect(() => {
-    const target = dock?.element;
+    const target = floating ? document.body : dock?.element;
     bar && target && target.appendChild(bar);
+    const node = bar;
+    return () => floating && node?.remove();
   });
 
   export const nudge = () => bar && (bar.classList.remove("nudged"), void bar.offsetWidth, bar.classList.add("nudged"));
 </script>
 
-<div class="bar row-nw align-centre gap-sm" class:open={open || busy} inert={!(open || busy)} bind:this={bar} role="status" use:menu={items} onanimationend={(event) => event.target === bar && event.animationName.includes("flash") && bar?.classList.remove("nudged")}>
+<div class="bar row-nw align-centre gap-sm" class:floating class:open={open || busy} inert={!(open || busy)} bind:this={bar} role="status" use:menu={items} onanimationend={(event) => event.target === bar && event.animationName.includes("flash") && bar?.classList.remove("nudged")}>
   <span class="unsaved-text truncate">{message}</span>
   <button type="button" class="unsaved-reset ghost press" disabled={busy} onclick={onreset}>{resetLabel}</button>
-  <button type="button" class="unsaved-save ghost press" disabled={busy || disabled} onclick={onsave}>{saveLabel}</button>
+  <button type="button" class="unsaved-save ghost press" class:loading={busy} disabled={disabled} aria-busy={busy} onclick={busy ? undefined : onsave}>{#if busy}<LoadingDots />{:else}{saveLabel}{/if}</button>
 </div>
 
 <style>
@@ -65,6 +70,19 @@
       translate 460ms cubic-bezier(0.32, 0.72, 0, 1),
       scale 460ms cubic-bezier(0.32, 0.72, 0, 1),
       opacity 460ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .bar.floating {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: var(--azure-z-popover);
+    width: min(520px, calc(100vw - 32px));
+    max-width: none;
+    padding: 8px 8px 8px 20px;
+  }
+
+  .floating .unsaved-text {
+    flex: 1;
   }
 
   .bar.open {
@@ -196,5 +214,8 @@
     .unsaved-text {
       font-size: var(--text-xs);
     }
+  }
+  .unsaved-save :global(.dots span) {
+    background-color: currentColor;
   }
 </style>

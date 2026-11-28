@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "./Button.svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { dismissible } from "../../scripts/misc/dismiss.svelte";
   import { portal } from "../../scripts/misc/portal";
@@ -255,7 +256,7 @@
       <button type="button" class="link ghost press md bold" onclick={reset}>{text("reset")}</button>
       <span class="flex-max"></span>
       <button type="button" class="button large" onclick={cancel}>{text("cancel")}</button>
-      <button type="button" class="button large primary" onclick={apply} disabled={!natural.width || busy} aria-busy={busy}>{text("apply")}</button>
+      <Button large variant="primary" onclick={apply} disabled={!natural.width} loading={busy}>{text("apply")}</Button>
     </footer>
   </div>
 </div>

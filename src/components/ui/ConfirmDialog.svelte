@@ -54,7 +54,7 @@
       {#if actions}
         {@render actions()}
       {:else if confirmLabel && onconfirm}
-        <Button variant={tone} disabled={busy} autofocus onclick={onconfirm}>{confirmLabel}</Button>
+        <Button variant={tone} loading={busy} autofocus onclick={onconfirm}>{confirmLabel}</Button>
       {/if}
     </div>
   </div>

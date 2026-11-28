@@ -324,13 +324,13 @@
 }
 
 .button.primary {
-  color: var(--colours-on-accent);
-  background-color: var(--colours-accent);
+  color: var(--colours-text-strong);
+  background-color: var(--fill, transparent);
+  box-shadow: inset 0 0 0 1px var(--line, var(--colours-outline-hairline));
 }
 
 .button.primary:hover:not(:disabled) {
-  background-color: color-mix(in oklab, var(--colours-accent) 85%, white);
-  box-shadow: 0 0 20px -6px var(--colours-accent-glow);
+  background-color: color-mix(in oklab, white 10%, var(--card, transparent));
 }
 
 .button.danger {

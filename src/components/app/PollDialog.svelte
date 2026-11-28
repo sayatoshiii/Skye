@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
+  import { fromAction } from "svelte/attachments";
   import ConfirmDialog from "../ui/ConfirmDialog.svelte";
   import Toggle from "../ui/Toggle.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -186,7 +188,7 @@
   </div>
   </div>
   {#snippet actions()}
-    <button type="button" class="button primary" disabled={!ready} onclick={create} use:menu={() => [{ id: "poll-create", label: text("create_action"), icon: MENU_ICONS.poll, disabled: !ready, run: create }]}>{text(busy ? "creating" : "create_action")}</button>
+    <Button variant="primary" disabled={!ready && !busy} loading={busy} onclick={create} {@attach fromAction(menu, () => () => [{ id: "poll-create", label: text("create_action"), icon: MENU_ICONS.poll, disabled: !ready, run: create }])}>{text("create_action")}</Button>
   {/snippet}
 </ConfirmDialog>
 

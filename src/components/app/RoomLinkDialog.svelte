@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import { fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
@@ -82,7 +83,7 @@
   </div>
   {#snippet actions()}
     {#if !blocked && !requested}
-      <button type="button" class="button primary" disabled={looking || busy} onclick={join}>{busy ? text("joining") : label}</button>
+      <Button variant="primary" disabled={looking} loading={busy} onclick={join}>{label}</Button>
     {/if}
   {/snippet}
 </ConfirmDialog>
