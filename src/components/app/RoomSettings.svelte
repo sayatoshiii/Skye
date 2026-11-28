@@ -61,7 +61,7 @@
   type History = "shared" | "invited" | "joined" | "world_readable";
 
   const HISTORY: History[] = ["shared", "invited", "joined", "world_readable"];
-  const VIEWS: RoomView[] = ["chat", "gallery"];
+  const VIEWS: RoomView[] = ["chat", "gallery", "forum"];
   type Selection = number | "everyone";
 
   const TABS: Tab[] = ["display", "permissions", "members"];

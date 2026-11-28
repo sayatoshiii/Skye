@@ -35,6 +35,7 @@ import {
   initialVerification,
   type VerificationState,
 } from "../matrix/verification";
+import { withTitle } from "../misc/posts";
 import { createTimeline, type TimelineHandle } from "../matrix/timeline";
 import type {
   CryptoHooks,
@@ -1022,6 +1023,9 @@ const withThread = (content: Record<string, any>, reply?: ReplyTarget, thread?: 
 
 export const sendMessage = (body: string, reply?: ReplyTarget, pills: Pill[] = [], thread?: ThreadTarget, msgtype = "m.text") =>
   getTimeline(requireRoom()).sendEvent("m.room.message", withThread({ ...textContent(body, pills), msgtype }, reply, thread));
+
+export const sendPost = (title: string, body: string, pills: Pill[] = [], media?: Record<string, any>) =>
+  getTimeline(requireRoom()).sendEvent("m.room.message", withTitle(title, textContent(body, pills), media));
 
 export const sendText = (roomId: RoomId, body: string) => getTimeline(roomId).sendEvent("m.room.message", textContent(body, []));
 

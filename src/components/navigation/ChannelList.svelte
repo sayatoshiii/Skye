@@ -20,7 +20,7 @@
   import { hiddenRooms } from "../../scripts/stores/hidden";
   import { joinRoom } from "../../scripts/matrix/utilities/hierarchy";
   import { addDirectRoom, leaveRoom } from "../../scripts/matrix/utilities/membership";
-  import { MENU_ICONS, ROOM_ICONS } from "../../scripts/misc/icons";
+  import { MENU_ICONS, ROOM_ICONS, VIEW_ICONS } from "../../scripts/misc/icons";
   import { viewOf } from "../../scripts/settings/rooms";
   import { SETTINGS_ICONS } from "../settings/icons";
   import { longpress } from "../../scripts/misc/longpress";
@@ -456,7 +456,7 @@
                       <RoomGlyph name={room.name} avatar={room.avatar} icon={SETTINGS_ICONS.speaker} live={$voice?.roomId === room.id} />
                       <span class="truncate flex-max"><EmojiText text={room.name} /></span>
                     {:else}
-                      <RoomGlyph name={room.name} avatar={room.avatar} icon={viewOf($rooms[room.id]) === "gallery" ? ROOM_ICONS.gallery : undefined} />
+                      <RoomGlyph name={room.name} avatar={room.avatar} icon={VIEW_ICONS[viewOf($rooms[room.id])]} />
                       <span class="truncate flex-max"><EmojiText text={room.name} /></span>
                     {/if}
                     <svg class="mute-icon faint" class:shown={room.muted} viewBox="0 0 24 24" width="14" height="14" aria-label={text("room_menu", "muted")} aria-hidden={!room.muted}><path fill="currentColor" d={MENU_ICONS.mute} /></svg>

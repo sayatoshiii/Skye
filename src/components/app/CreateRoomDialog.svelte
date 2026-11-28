@@ -56,6 +56,7 @@
     listen: SETTINGS_ICONS.speaker,
     shared: MENU_ICONS.image,
     showcase: MENU_ICONS.star,
+    discussion: MENU_ICONS.thread,
   };
 
   const preset = $derived(presetOf(kind, access));

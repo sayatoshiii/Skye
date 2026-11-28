@@ -409,6 +409,9 @@
       "threads_more": "Load more threads",
       "thread_unavailable": "This thread could not be loaded.",
       "thread_replying": "Replying to {name}",
+      "view_reply": "View 1 reply",
+      "view_replies": "View {count} replies",
+      "hide_replies": "Hide replies",
       "jump_to_root": "Jump to message"
     },
     "settings": {
@@ -1267,10 +1270,11 @@
       "since": "Since {date}",
       "gifs_title": "Allow GIFs",
       "gifs_hint": "Show the GIF button so people can post GIFs here.",
-      "layout_hint": "Gallery shows photos and videos as a grid instead of a chat. Only Skye shows this layout.",
+      "layout_hint": "Gallery shows photos and videos as a grid, Forum shows titled posts with their own replies. Only Skye shows these layouts.",
       "layout": {
         "chat": "Chat",
-        "gallery": "Gallery"
+        "gallery": "Gallery",
+        "forum": "Forum"
       },
       "parts": {
         "name": "Name",
@@ -1305,6 +1309,38 @@
       "position": "Photo {index} of {count}",
       "next": "Next",
       "close": "Close"
+    },
+    "forum": {
+      "sort": "Sort",
+      "activity": "Active",
+      "date": "New",
+      "popular": "Top",
+      "ascending": "Oldest or least popular first",
+      "descending": "Newest or most popular first",
+      "start": "Start a new post…",
+      "title": "Title",
+      "title_hint": "Give your post a title",
+      "body_hint": "Enter a message…",
+      "cover": "Add a cover image",
+      "cover_remove": "Remove cover image",
+      "uploading": "Uploading cover… {percent}%",
+      "upload_failed": "Couldn't upload the cover",
+      "posting": "Posting…",
+      "post_failed": "Couldn't post",
+      "retry": "Retry",
+      "discard": "Discard",
+      "publish": "Post",
+      "cancel": "Cancel",
+      "posts": "All posts",
+      "back": "Back to posts",
+      "replies": "{count} replies",
+      "replies_one": "1 reply",
+      "last": "last reply {when}",
+      "empty_title": "No posts yet",
+      "empty_body": "Start the first discussion in this forum.",
+      "show_chat": "Show chat",
+      "show_forum": "Show forum",
+      "like": "Like"
     },
     "poll": {
       "votes": "{count} votes",
@@ -2000,6 +2036,10 @@
         "listen": {
           "name": "Listen in",
           "hint": "Anyone can join, moderators chat"
+        },
+        "discussion": {
+          "name": "Discussion",
+          "hint": "Everyone can post, reply and react"
         },
         "shared": {
           "name": "Shared",

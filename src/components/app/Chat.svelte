@@ -8,7 +8,7 @@
   import { copied, toast, toastKey, type ToastIcon } from "../../scripts/stores/toast";
   import { tooltip } from "../../scripts/misc/tooltip";
   import { native } from "../../scripts/misc/native";
-  import { MENU_ICONS, ROOM_ICONS } from "../../scripts/misc/icons";
+  import { MENU_ICONS, ROOM_ICONS, VIEW_ICONS } from "../../scripts/misc/icons";
   import { canCopyMedia, copyMedia } from "../../scripts/misc/clipboard";
   import { portal } from "../../scripts/misc/portal";
   import RoomGlyph from "../ui/RoomGlyph.svelte";
@@ -19,7 +19,7 @@
   import { tick, untrack } from "svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { roleIcon, roleIndex, roleOf } from "../../scripts/matrix/utilities/power";
-  import { canPin, canRedact, getPowerLevel, getPredecessor, getTombstone } from "../../scripts/matrix/rooms";
+  import { canPin, canRedact, canSendEvent, getPowerLevel, getPredecessor, getTombstone } from "../../scripts/matrix/rooms";
   import { joinRoom } from "../../scripts/matrix/utilities/hierarchy";
   import { serverNameFromUserId } from "../../scripts/matrix/discovery";
   import type { TimelineEvent } from "../../scripts/matrix/types";
@@ -60,6 +60,7 @@
     restoreOpen,
     retryMessage,
     sendMessage,
+    sendPost,
     sendRoomMessage,
     sendRoomEvent,
     rooms,
@@ -72,6 +73,7 @@
     typingUsers,
     type ReadReceipt,
     type ReplyTarget,
+    type ThreadTarget,
   } from "../../scripts/stores/matrix";
   import EmojiPicker from "./EmojiPicker.svelte";
   import GifPicker from "./GifPicker.svelte";
@@ -92,6 +94,7 @@
   import ThreadPanel from "./ThreadPanel.svelte";
   import CallStage from "./CallStage.svelte";
   import GalleryView from "./GalleryView.svelte";
+  import ForumView, { type PostDraft } from "./ForumView.svelte";
   import Icon from "../ui/Icon.svelte";
   import { placeCall, leaveCall } from "../../scripts/stores/calls";
   import { joinable, voice, voicePrefs } from "../../scripts/stores/voice";
@@ -1215,25 +1218,28 @@
 
   const gifUploads = new Map<number, string>();
 
-  const sendGif = async (gif: GifFavourite, reply?: ReplyTarget) => {
+  type GifStage = (file: File, extra?: Record<string, unknown>) => void;
+
+  const sendGif = async (gif: GifFavourite, reply?: ReplyTarget, thread?: ThreadTarget, stage?: GifStage) => {
     if (!room) return;
-    readFromNotice();
-    stuck = true;
-    if (isDetached) jumpToPresent();
+    thread || (readFromNotice(), (stuck = true), isDetached && jumpToPresent());
     const reuse = gif.kind === "mxc" ? gif : settings?.gifLinks ? null : gif.sent;
-    if (reuse) return void sendRoomMessage({ msgtype: reuse.msgtype ?? "m.image", body: reuse.body, info: reuse.info, ...(reuse.url ? { url: reuse.url } : { file: reuse.file }) }, reply).catch(() => undefined);
+    if (reuse) return void sendRoomMessage({ msgtype: reuse.msgtype ?? "m.image", body: reuse.body, info: reuse.info, ...(reuse.url ? { url: reuse.url } : { file: reuse.file }) }, reply, undefined, thread).catch(() => undefined);
     if (gif.kind !== "link") return;
-    const linked = () => (isGifbox(gif.url) && gif.video && gif.full && gif.postId && seedGifbox(gif.url, { video: gif.video, full: gif.full, gif: gif.media, postId: gif.postId, image: gif.image, title: gif.title, w: gif.w ?? 1, h: gif.h ?? 1 }), shareGifbox(gif.postId), void sendMessage(gif.url, reply).catch(() => undefined));
+    const linked = () => (isGifbox(gif.url) && gif.video && gif.full && gif.postId && seedGifbox(gif.url, { video: gif.video, full: gif.full, gif: gif.media, postId: gif.postId, image: gif.image, title: gif.title, w: gif.w ?? 1, h: gif.h ?? 1 }), shareGifbox(gif.postId), void sendMessage(gif.url, reply, [], thread).catch(() => undefined));
     if (settings?.gifLinks) return linked();
     const from = gif.media ?? gif.full;
     const blob = from ? await fetch(from).then((response) => (response.ok ? response.blob() : null)).catch(() => null) : null;
     if (!blob || !/^(image|video)\//.test(blob.type)) return linked();
     shareGifbox(gif.postId);
     const stem = (gif.title ?? (gif.url.split("/").pop() ?? "gif").split(/[?#]/)[0].replace(/\.\w+$/, "")).trim() || "gif";
-    await addFiles([new File([blob], `${stem}.${blob.type.split("/")[1]?.split(";")[0] ?? "gif"}`, { type: blob.type })]);
+    const file = new File([blob], `${stem}.${blob.type.split("/")[1]?.split(";")[0] ?? "gif"}`, { type: blob.type });
+    const extra = blob.type.startsWith("video/") ? { "fi.mau.gif": true, "fi.mau.loop": true, "fi.mau.autoplay": true, "fi.mau.hide_controls": true, "fi.mau.no_audio": true } : undefined;
+    if (stage) return stage(file, extra);
+    await addFiles([file]);
     const item = pending.at(-1);
     if (!item || item.error) return;
-    item.extra = blob.type.startsWith("video/") ? { "fi.mau.gif": true, "fi.mau.loop": true, "fi.mau.autoplay": true, "fi.mau.hide_controls": true, "fi.mau.no_audio": true } : undefined;
+    item.extra = extra;
     gifUploads.set(item.id, gif.id);
     uploadPending([item], room.id, encrypted, reply);
   };
@@ -1391,10 +1397,10 @@
     if (canReact(message)) add("react", text("chat", "add_reaction"), MENU_ICONS.react, () => openReactions(message));
     if (canReact(message) && reactions.get(message.eventId)?.length) add("reactions", text("chat", "view_reactions"), MENU_ICONS.reactions, () => (people = { kind: "reactions", message, selected: reactions.get(message.eventId)?.[0]?.key }));
     if (!message.local && seenFrom(message).length) add("seen", text("chat", "seen_by_menu"), MENU_ICONS.seen, () => (people = { kind: "seen", message }));
-    if (!message.local && message.kind !== "redacted") add("reply", text("chat", "reply"), MENU_ICONS.reply, () => (grid ? galleryView?.open(message.id) : startReply(message)));
+    if (!message.local && message.kind !== "redacted") add("reply", text("chat", "reply"), MENU_ICONS.reply, () => (grid || board ? focusPost(message.id) : startReply(message)));
     if (message.kind === "redacted") add("hide-redacted", text("chat", "hide_redacted"), MENU_ICONS.hide, () => setHideRedacted(true));
     if (canEdit(message)) add("edit", text("chat", "edit"), MENU_ICONS.edit, () => startEdit(message));
-    if (!message.local && message.kind !== "redacted" && !SYSTEM_KINDS.includes(message.kind)) add("thread", text("chat", threads.has(message.eventId) ? "view_thread" : "create_thread"), MENU_ICONS.thread, () => (grid ? galleryView?.open(message.id) : openThread(message.eventId)));
+    if (!message.local && message.kind !== "redacted" && !SYSTEM_KINDS.includes(message.kind)) add("thread", text("chat", threads.has(message.eventId) ? "view_thread" : "create_thread"), MENU_ICONS.thread, () => (grid || board ? focusPost(message.id) : openThread(message.eventId)));
 
     if (message.kind === "media") {
       const source = mediaSource(message.content);
@@ -1700,15 +1706,78 @@
     const group = (reactions.get(message.eventId) ?? []).toSorted((a, b) => b.senders.length - a.senders.length)[0];
     return group ? { key: group.key, label: keyLabel(group.key, group.shortcode), count: group.senders.length, own: !!group.own } : { key: HEART, label: HEART, count: 0, own: false };
   };
-  const likeOf = (message: Message) => ({ count: reactions.get(message.eventId)?.find((group) => group.key === HEART)?.senders.length ?? 0, own: reactedWith(message.eventId, HEART) });
-  const gallery = $derived(viewOf($currentRoom) === "gallery");
+  const likeById = (eventId: string) => ({ count: reactions.get(eventId)?.find((group) => group.key === HEART)?.senders.length ?? 0, own: reactedWith(eventId, HEART) });
+  const likeOf = (message: Message) => likeById(message.eventId);
+  const layout = $derived(viewOf($currentRoom));
+  const gallery = $derived(layout === "gallery");
+  const forum = $derived(layout === "forum");
   let talking = $state(false);
   let galleryView: { open: (id: string) => void } | undefined = $state();
+  let forumView: { show: (id: string) => void } | undefined = $state();
   const grid = $derived(gallery && !talking);
+  const board = $derived(forum && !talking);
+  const threadOf = (message: Message) => ({ count: threads.get(message.eventId)?.count ?? 0, latest: threads.get(message.eventId)?.latest?.origin_server_ts });
+  const canPost = $derived(!!$currentRoom && !!ownUserId && canSendEvent($currentRoom, ownUserId, "m.room.message"));
+  let drafting = $state<PostDraft[]>([]);
+
+  const uploadPost = async (draft: PostDraft) => {
+    const active = $session;
+    if (!active) return;
+    const live = () => drafting.find((entry) => entry.id === draft.id);
+    Object.assign(live() ?? {}, { progress: 0, failed: false });
+    try {
+      const prepared = await prepareAttachment(draft.cover, !settings?.keepImageMetadata);
+      const media = await uploadAttachment(active, prepared, encrypted, (value) => Object.assign(live() ?? {}, { progress: value }));
+      if (!live()) return;
+      drafting = drafting.filter((entry) => entry.id !== draft.id);
+      URL.revokeObjectURL(draft.preview);
+      await sendPost(draft.title, draft.body, draft.marks, media).catch(() => undefined);
+    } catch {
+      Object.assign(live() ?? {}, { failed: true });
+    }
+  };
+
+  const discardPost = (id: number) => {
+    const draft = drafting.find((entry) => entry.id === id);
+    draft && URL.revokeObjectURL(draft.preview);
+    drafting = drafting.filter((entry) => entry.id !== id);
+  };
+
+  const publishPost = (title: string, body: string, marks: Pill[], cover?: File) => {
+    if (!cover) return void sendPost(title, body, marks).catch(() => undefined);
+    const draft: PostDraft = { id: ++pendingCounter, title, body, marks, cover, preview: URL.createObjectURL(cover), progress: 0, failed: false };
+    drafting = [draft, ...drafting];
+    void uploadPost(draft);
+  };
+  const focusPost = (id: string) => (grid ? galleryView?.open(id) : forumView?.show(id));
   const shownRoomId = $derived($currentRoom?.roomId);
   $effect(() => void (shownRoomId, (talking = false)));
   const roomLabel = $derived(room ? `${room.isDirect || room.name.startsWith("#") ? "" : "#"}${room.name}` : "");
 </script>
+
+{#snippet threadReplies(message: Message, flow = false)}
+        <ThreadPanel
+          roomId={room.id}
+          rootId={message.eventId}
+          events={$visibleTimeline}
+          {encrypted}
+          {ownUserId}
+          keepImageMetadata={settings?.keepImageMetadata}
+          {getSender}
+          mayRedact={(event) => !!$currentRoom && !!ownUserId && canRedact($currentRoom, ownUserId, event.sender)}
+          onopen={() => undefined}
+          onlist={() => undefined}
+          onjump={() => undefined}
+          onremove={(eventId, event) => ask("delete", eventId, event)}
+          onclose={() => undefined}
+          likeOf={likeById}
+          ongif={gifsOf($currentRoom) ? sendGif : undefined}
+          onlike={(eventId) => toggleReaction(eventId, HEART)}
+          previews={previewsOn}
+          {flow}
+          embedded
+        />
+{/snippet}
 
 {#snippet reactionRow(message: Message)}
   {@const groups = reactions.get(message.eventId) ?? []}
@@ -1777,7 +1846,7 @@
               event.preventDefault();
               openRoomMenu(roomId, event.clientX, event.clientY);
             }}
-          >{#if room.isDirect}<span class="faint">@</span>{:else if room.avatar || gallery}<span class="room-hash"><RoomGlyph name={room.name} avatar={room.avatar} icon={gallery ? ROOM_ICONS.gallery : undefined} size={24} /></span>{:else}<svg class="room-hash" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>{/if}<EmojiText text={room.isDirect ? room.name.replace(/^@/, "") : room.name} fade={false} /></button>
+          >{#if room.isDirect}<span class="faint">@</span>{:else if room.avatar || VIEW_ICONS[layout]}<span class="room-hash"><RoomGlyph name={room.name} avatar={room.avatar} icon={VIEW_ICONS[layout]} size={24} /></span>{:else}<svg class="room-hash" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>{/if}<EmojiText text={room.isDirect ? room.name.replace(/^@/, "") : room.name} fade={false} /></button>
         </h2>
       {/if}
       {#if room.topic}
@@ -1801,9 +1870,9 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d={inCall ? SETTINGS_ICONS.hangup : SETTINGS_ICONS.call} /></svg>
       </button>
     {/if}
-    {#if room && gallery}
-      <button type="button" class="icon view-toggle ghost press" class:active={talking} aria-pressed={talking} aria-label={text("gallery", talking ? "show_gallery" : "show_chat")} use:tooltip={text("gallery", talking ? "show_gallery" : "show_chat")} onclick={() => (talking = !talking)}>
-        {#key talking}<span class="row centre" in:roll={{ y: talking ? 10 : -10 }}><Icon d={talking ? ROOM_ICONS.gallery : MENU_ICONS.message} size={20} /></span>{/key}
+    {#if room && VIEW_ICONS[layout]}
+      <button type="button" class="icon view-toggle ghost press" class:active={talking} aria-pressed={talking} aria-label={text(layout, talking ? `show_${layout}` : "show_chat")} use:tooltip={text(layout, talking ? `show_${layout}` : "show_chat")} onclick={() => (talking = !talking)}>
+        {#key talking}<span class="row centre" in:roll={{ y: talking ? 10 : -10 }}><Icon d={talking ? VIEW_ICONS[layout]! : MENU_ICONS.message} size={20} /></span>{/key}
       </button>
     {/if}
     {#if room}
@@ -1823,7 +1892,7 @@
         {#if pinnedIds.length}<span class="pin-count xs bold" aria-hidden="true">{pinnedIds.length > 99 ? "99+" : pinnedIds.length}</span>{/if}
       </button>
     {/if}
-    {#if room && !grid}
+    {#if room && !grid && !board}
       <button
         class="icon ghost press"
         class:folded={folded.has("threads")}
@@ -1865,7 +1934,7 @@
         aria-haspopup="menu"
         onclick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
-          openEntityMenu(moreItems(moreId), box.right - 220, box.bottom + 6);
+          openEntityMenu(moreItems(moreId), box.right, box.bottom + 6, "end");
         }}
       >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor" /><circle cx="12" cy="12" r="2" fill="currentColor" /><circle cx="19" cy="12" r="2" fill="currentColor" /></svg>
@@ -1900,25 +1969,16 @@
     <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
     <GalleryView bind:this={galleryView} items={timelineMessages} more={$canLoadOlder} onmore={() => void loadOlderMessages()} senderOf={getSender} scoreOf={popularity} topOf={topReaction} {likeOf} onreact={(message, key) => toggleReaction(message.eventId, key ?? HEART)} oncontext={oncontextmenu}>
       {#snippet reactions(message)}{#if canReact(message)}{@render reactionRow(message)}{/if}{/snippet}
-      {#snippet replies(message)}
-        <ThreadPanel
-          roomId={room.id}
-          rootId={message.eventId}
-          events={$visibleTimeline}
-          {encrypted}
-          {ownUserId}
-          keepImageMetadata={settings?.keepImageMetadata}
-          {getSender}
-          mayRedact={(event) => !!$currentRoom && !!ownUserId && canRedact($currentRoom, ownUserId, event.sender)}
-          onopen={() => undefined}
-          onlist={() => undefined}
-          onjump={() => undefined}
-          onremove={(eventId, event) => ask("delete", eventId, event)}
-          onclose={() => undefined}
-          embedded
-        />
-      {/snippet}
+      {#snippet replies(message)}{@render threadReplies(message)}{/snippet}
     </GalleryView>
+    </div>
+    {:else if board}
+    <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
+    <ForumView bind:this={forumView} items={timelineMessages} more={$canLoadOlder} onmore={() => void loadOlderMessages()} {canPost} senderOf={getSender} {threadOf} scoreOf={popularity} {likeOf} onreact={(message, key) => toggleReaction(message.eventId, key ?? HEART)} oncontext={oncontextmenu} onpost={publishPost} drafts={drafting} onretry={(id) => { const draft = drafting.find((entry) => entry.id === id); draft && void uploadPost(draft); }} ondiscard={discardPost}>
+      {#snippet body(content)}<MessageBody {content} {ownUserId} {resolveName} />{/snippet}
+      {#snippet reactions(message)}{#if canReact(message)}{@render reactionRow(message)}{/if}{/snippet}
+      {#snippet replies(message)}{@render threadReplies(message, true)}{/snippet}
+    </ForumView>
     </div>
     {:else}
     <FriendlyHearts messages={timelineMessages} {timeline} />
@@ -2237,7 +2297,7 @@
         </span>
         <button type="button" class="upgrade-button press sm bold" disabled={upgrading} onclick={() => openReplacement(target)}>{text("chat", upgrading ? "joining_replacement" : replacementJoined ? "open_replacement" : "join_replacement")}</button>
       </div>
-    {:else}
+    {:else if !board}
     <Composer
       floating={grid}
       media={grid}
@@ -2280,7 +2340,7 @@
       </div>
     {/if}
   {:else if !$synced}
-    <div class="flex-max min-0"><Skeleton kind="messages" count={7} /></div>
+    <div class="booting flex-max min-0"><Skeleton kind="messages" count={7} /></div>
   {:else}
     <div class="empty col centre flex-max">
       <p class="muted md">{text("chat", "empty")}</p>
@@ -2336,6 +2396,8 @@
         onjump={jumpToMessage}
         onremove={(eventId, event) => ask("delete", eventId, event)}
         onclose={() => (threadView = null)}
+        ongif={gifsOf($currentRoom) ? sendGif : undefined}
+        previews={previewsOn}
         bind:closing={threadClosing}
       />
     {/key}
@@ -2718,6 +2780,11 @@
     transition:
       opacity 420ms cubic-bezier(0.32, 0.72, 0, 1),
       visibility 0s linear 420ms;
+  }
+
+  .booting:has(~ *) {
+    position: absolute;
+    inset: 0;
   }
 
   .chat {

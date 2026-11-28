@@ -3,14 +3,20 @@ import { CALL_MEMBER } from "../matrix/utilities/content";
 import type { PowerLevels } from "../matrix/types";
 
 export const GALLERY_TYPES = ["chat.skye.gallery", "chat.commet.photo_album"];
+export const FORUM_TYPES = ["chat.skye.forum"];
 export const VIEW_EVENT = "chat.skye.view";
 
-export type RoomView = "chat" | "gallery";
+export type RoomView = "chat" | "gallery" | "forum";
+
+const VIEW_TYPES: [RoomView, string[]][] = [
+  ["gallery", GALLERY_TYPES],
+  ["forum", FORUM_TYPES],
+];
 
 export const gifsOf = (room: { state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined) => room?.state[VIEW_EVENT]?.[""]?.content?.gifs !== false;
 
 export const viewOf = (room: { roomType?: string; state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined): RoomView =>
-  ((room?.state[VIEW_EVENT]?.[""]?.content?.view as RoomView | undefined) ?? (GALLERY_TYPES.includes(room?.roomType ?? "") ? "gallery" : "chat"));
+  (room?.state[VIEW_EVENT]?.[""]?.content?.view as RoomView | undefined) ?? VIEW_TYPES.find(([, types]) => types.includes(room?.roomType ?? ""))?.[0] ?? "chat";
 
 export type RoomAccess = "send" | "react" | "invite" | "call";
 
@@ -59,7 +65,16 @@ export const ROOM_KINDS: RoomKind[] = [
       { id: "showcase", deny: ["send"] },
     ],
   },
-  { id: "forum", type: "chat.skye.forum", ready: false, access: MESSAGING, presets: [] },
+  {
+    id: "forum",
+    type: FORUM_TYPES[0],
+    ready: true,
+    access: MESSAGING,
+    presets: [
+      { id: "discussion", deny: [] },
+      { id: "showcase", deny: ["send"] },
+    ],
+  },
   { id: "calendar", type: "chat.skye.calendar", ready: false, access: MESSAGING, presets: [] },
   { id: "wiki", type: "chat.skye.wiki", ready: false, access: MESSAGING, presets: [] },
   { id: "board", type: "chat.skye.board", ready: false, access: MESSAGING, presets: [] },
