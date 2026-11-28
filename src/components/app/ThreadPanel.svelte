@@ -37,6 +37,7 @@
     onremove,
     onclose,
     closing = $bindable(false),
+    embedded = false,
   }: {
     roomId: string;
     rootId: string | null;
@@ -52,6 +53,7 @@
     onremove: (eventId: string, event?: MouseEvent | KeyboardEvent) => void;
     onclose: () => void;
     closing?: boolean;
+    embedded?: boolean;
   } = $props();
 
   const SHOWN_TYPES = ["m.room.message", "m.room.encrypted", "m.sticker"];
@@ -279,9 +281,9 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class="thread col" class:closing={exit.closing} aria-label={text("chat", rootId ? "thread" : "threads")} inert={exit.closing} onanimationend={exit.onanimationend} {onkeydown}>
+<aside class="thread col" class:embedded class:closing={exit.closing} aria-label={text("chat", rootId ? "thread" : "threads")} inert={exit.closing} onanimationend={exit.onanimationend} {onkeydown}>
   <header class="head row-nw align-centre gap-sm" use:menu={headItems}>
-    {#if rootId}
+    {#if rootId && !embedded}
       <button type="button" class="icon-button ghost press" aria-label={text("chat", "all_threads")} onclick={onlist}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19 11H7.83l4.88-4.88c.39-.39.39-1.03 0-1.42a.996.996 0 0 0-1.41 0l-6.59 6.59a.996.996 0 0 0 0 1.41l6.59 6.59a.996.996 0 1 0 1.41-1.41L7.83 13H19c.55 0 1-.45 1-1s-.45-1-1-1Z" /></svg>
       </button>
@@ -295,14 +297,17 @@
         {text("chat", "threads")}
       {/if}
     </h3>
-    <button type="button" class="icon-button ghost press" aria-label={text("chat", "close")} onclick={exit.close}>
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d={MENU_ICONS.close} /></svg>
-    </button>
+    {#if !embedded}
+      <button type="button" class="icon-button ghost press" aria-label={text("chat", "close")} onclick={exit.close}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d={MENU_ICONS.close} /></svg>
+      </button>
+    {/if}
   </header>
 
   {#if rootId}
     <ol class="list col flex-max min-0" style:padding-bottom="{dockHeight + 32}px" bind:this={list} {onscroll}>
-      {#if shownRoot}
+      {#if embedded}
+      {:else if shownRoot}
         {@render entry(shownRoot, true)}
       {:else if root === null}
         <li class="note sm faint">{text("chat", "thread_unavailable")}</li>
@@ -434,6 +439,22 @@
     border-left: 1px solid var(--colours-outline-hairline);
     background-color: var(--colours-background);
     animation: thread-in var(--azure-duration-glide) cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .thread.embedded {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    width: auto;
+    height: 100%;
+    min-height: 0;
+    border-left: 0;
+    background-color: transparent;
+    animation: none;
+  }
+
+  .thread.embedded .head {
+    display: none;
   }
 
   .thread.closing {

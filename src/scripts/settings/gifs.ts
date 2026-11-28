@@ -43,6 +43,11 @@ export const gifFromContent = (content: Record<string, any>): GifFavourite => ({
 
 export const isGifbox = (url: string) => /^https?:\/\/(www\.)?gifbox\.me\/view\//i.test(url);
 
+export const gifboxOf = (content: Record<string, any>) => {
+  const body = content.msgtype === "m.text" ? String(content.body ?? "").trim() : "";
+  return isGifbox(body) ? body : undefined;
+};
+
 const GIFBOX = "https://compat.gifbox.me/v2";
 const GIFBOX_KEY = import.meta.env.PUBLIC_GIFBOX_KEY || "gbx_bElSPGYbiqpYn3X-8G7PezPGS2X0vrj4";
 

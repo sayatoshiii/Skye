@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { haze } from "../../scripts/misc/haze";
+  import { haze, roll } from "../../scripts/misc/haze";
   import { reducesMotion } from "../../scripts/settings/motion";
   import { fade, fly, scale, slide } from "svelte/transition";
   import { flip } from "svelte/animate";
@@ -8,7 +8,7 @@
   import { copied, toast, toastKey, type ToastIcon } from "../../scripts/stores/toast";
   import { tooltip } from "../../scripts/misc/tooltip";
   import { native } from "../../scripts/misc/native";
-  import { MENU_ICONS } from "../../scripts/misc/icons";
+  import { MENU_ICONS, ROOM_ICONS } from "../../scripts/misc/icons";
   import { canCopyMedia, copyMedia } from "../../scripts/misc/clipboard";
   import { portal } from "../../scripts/misc/portal";
   import RoomGlyph from "../ui/RoomGlyph.svelte";
@@ -33,6 +33,7 @@
   import { linkPreviewsEnabled, mediaSettings, setHideRedacted, setShowCallEvents, setKeepImageMetadata, type MediaSettings } from "../../scripts/settings/media";
   import { toEntity } from "../../scripts/stores/entities";
   import { lightbox } from "../../scripts/stores/lightbox";
+  import { gifsOf, viewOf } from "../../scripts/settings/rooms";
   import { visibleTimeline } from "../../scripts/stores/ignored";
   import {
     canLoadOlder,
@@ -90,6 +91,8 @@
   import { emptyFilters, isBlank, type SearchQuery } from "../../scripts/matrix/search";
   import ThreadPanel from "./ThreadPanel.svelte";
   import CallStage from "./CallStage.svelte";
+  import GalleryView from "./GalleryView.svelte";
+  import Icon from "../ui/Icon.svelte";
   import { placeCall, leaveCall } from "../../scripts/stores/calls";
   import { joinable, voice, voicePrefs } from "../../scripts/stores/voice";
   import { SETTINGS_ICONS } from "../settings/icons";
@@ -1388,10 +1391,10 @@
     if (canReact(message)) add("react", text("chat", "add_reaction"), MENU_ICONS.react, () => openReactions(message));
     if (canReact(message) && reactions.get(message.eventId)?.length) add("reactions", text("chat", "view_reactions"), MENU_ICONS.reactions, () => (people = { kind: "reactions", message, selected: reactions.get(message.eventId)?.[0]?.key }));
     if (!message.local && seenFrom(message).length) add("seen", text("chat", "seen_by_menu"), MENU_ICONS.seen, () => (people = { kind: "seen", message }));
-    if (!message.local && message.kind !== "redacted") add("reply", text("chat", "reply"), MENU_ICONS.reply, () => startReply(message));
+    if (!message.local && message.kind !== "redacted") add("reply", text("chat", "reply"), MENU_ICONS.reply, () => (grid ? galleryView?.open(message.id) : startReply(message)));
     if (message.kind === "redacted") add("hide-redacted", text("chat", "hide_redacted"), MENU_ICONS.hide, () => setHideRedacted(true));
     if (canEdit(message)) add("edit", text("chat", "edit"), MENU_ICONS.edit, () => startEdit(message));
-    if (!message.local && message.kind !== "redacted" && !SYSTEM_KINDS.includes(message.kind)) add("thread", text("chat", threads.has(message.eventId) ? "view_thread" : "create_thread"), MENU_ICONS.thread, () => openThread(message.eventId));
+    if (!message.local && message.kind !== "redacted" && !SYSTEM_KINDS.includes(message.kind)) add("thread", text("chat", threads.has(message.eventId) ? "view_thread" : "create_thread"), MENU_ICONS.thread, () => (grid ? galleryView?.open(message.id) : openThread(message.eventId)));
 
     if (message.kind === "media") {
       const source = mediaSource(message.content);
@@ -1691,8 +1694,47 @@
   };
 
 
+  const popularity = (message: Message) => (reactions.get(message.eventId) ?? []).reduce((sum, group) => sum + group.senders.length, 0) + (threads.get(message.eventId)?.count ?? 0);
+  const HEART = "❤️";
+  const topReaction = (message: Message) => {
+    const group = (reactions.get(message.eventId) ?? []).toSorted((a, b) => b.senders.length - a.senders.length)[0];
+    return group ? { key: group.key, label: keyLabel(group.key, group.shortcode), count: group.senders.length, own: !!group.own } : { key: HEART, label: HEART, count: 0, own: false };
+  };
+  const likeOf = (message: Message) => ({ count: reactions.get(message.eventId)?.find((group) => group.key === HEART)?.senders.length ?? 0, own: reactedWith(message.eventId, HEART) });
+  const gallery = $derived(viewOf($currentRoom) === "gallery");
+  let talking = $state(false);
+  let galleryView: { open: (id: string) => void } | undefined = $state();
+  const grid = $derived(gallery && !talking);
+  const shownRoomId = $derived($currentRoom?.roomId);
+  $effect(() => void (shownRoomId, (talking = false)));
   const roomLabel = $derived(room ? `${room.isDirect || room.name.startsWith("#") ? "" : "#"}${room.name}` : "");
 </script>
+
+{#snippet reactionRow(message: Message)}
+  {@const groups = reactions.get(message.eventId) ?? []}
+<div class="reactions row align-centre gap-xs" transition:slide={{ duration: motion(220), easing: cubicOut }}>
+  {#each groups as group (group.key)}
+    <button
+      type="button"
+      class="reaction row-nw align-centre gap-xs sm bold press"
+      class:own={!!group.own}
+      aria-pressed={!!group.own}
+      aria-label={reactedLabel(group)}
+      use:tooltip={reactedLabel(group)}
+      in:scale={{ start: 0.4, duration: motion(340), easing: backOut, opacity: 0 }}
+      out:scale={{ start: 0.5, duration: motion(180), easing: cubicOut, opacity: 0 }}
+      animate:flip={{ duration: motion(260), easing: cubicOut }}
+      use:reactionMotion={{ id: `${message.eventId}|${group.key}`, count: group.senders.length, own: !!group.own }}
+      onclick={() => toggleReaction(message.eventId, group.key)}
+      use:entityMenu={() => reactionItems(message, group)}
+    ><span class="reaction-key"><ReactionKey key={group.key} label={keyLabel(group.key, group.shortcode)} /></span><span class="reaction-count"><span class="reaction-now">{group.senders.length}</span></span></button>
+  {/each}
+  <button type="button" class="reaction reaction-add row centre press" aria-label={text("chat", "add_reaction")} use:tooltip={text("chat", "add_reaction")} aria-haspopup="dialog" onclick={(event) => openReactions(message, event.currentTarget)}>
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d={ICONS.react} /></svg>
+  </button>
+</div>
+{/snippet}
+
 
 <svelte:window onkeydown={onwindowkey} {ondragenter} {ondragover} {ondragleave} {ondrop} ondragend={() => (dragging = false)} />
 
@@ -1735,7 +1777,7 @@
               event.preventDefault();
               openRoomMenu(roomId, event.clientX, event.clientY);
             }}
-          >{#if room.isDirect}<span class="faint">@</span>{:else if room.avatar}<span class="room-hash"><RoomGlyph name={room.name} avatar={room.avatar} size={24} /></span>{:else}<svg class="room-hash" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>{/if}<EmojiText text={room.isDirect ? room.name.replace(/^@/, "") : room.name} fade={false} /></button>
+          >{#if room.isDirect}<span class="faint">@</span>{:else if room.avatar || gallery}<span class="room-hash"><RoomGlyph name={room.name} avatar={room.avatar} icon={gallery ? ROOM_ICONS.gallery : undefined} size={24} /></span>{:else}<svg class="room-hash" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>{/if}<EmojiText text={room.isDirect ? room.name.replace(/^@/, "") : room.name} fade={false} /></button>
         </h2>
       {/if}
       {#if room.topic}
@@ -1759,6 +1801,11 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d={inCall ? SETTINGS_ICONS.hangup : SETTINGS_ICONS.call} /></svg>
       </button>
     {/if}
+    {#if room && gallery}
+      <button type="button" class="icon view-toggle ghost press" class:active={talking} aria-pressed={talking} aria-label={text("gallery", talking ? "show_gallery" : "show_chat")} use:tooltip={text("gallery", talking ? "show_gallery" : "show_chat")} onclick={() => (talking = !talking)}>
+        {#key talking}<span class="row centre" in:roll={{ y: talking ? 10 : -10 }}><Icon d={talking ? ROOM_ICONS.gallery : MENU_ICONS.message} size={20} /></span>{/key}
+      </button>
+    {/if}
     {#if room}
       <button
         class="icon pins-button ghost press"
@@ -1776,7 +1823,7 @@
         {#if pinnedIds.length}<span class="pin-count xs bold" aria-hidden="true">{pinnedIds.length > 99 ? "99+" : pinnedIds.length}</span>{/if}
       </button>
     {/if}
-    {#if room}
+    {#if room && !grid}
       <button
         class="icon ghost press"
         class:folded={folded.has("threads")}
@@ -1849,8 +1896,33 @@
       </div>
     {/if}
     {#key room.id}
+    {#if grid}
+    <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
+    <GalleryView bind:this={galleryView} items={timelineMessages} more={$canLoadOlder} onmore={() => void loadOlderMessages()} senderOf={getSender} scoreOf={popularity} topOf={topReaction} {likeOf} onreact={(message, key) => toggleReaction(message.eventId, key ?? HEART)} oncontext={oncontextmenu}>
+      {#snippet reactions(message)}{#if canReact(message)}{@render reactionRow(message)}{/if}{/snippet}
+      {#snippet replies(message)}
+        <ThreadPanel
+          roomId={room.id}
+          rootId={message.eventId}
+          events={$visibleTimeline}
+          {encrypted}
+          {ownUserId}
+          keepImageMetadata={settings?.keepImageMetadata}
+          {getSender}
+          mayRedact={(event) => !!$currentRoom && !!ownUserId && canRedact($currentRoom, ownUserId, event.sender)}
+          onopen={() => undefined}
+          onlist={() => undefined}
+          onjump={() => undefined}
+          onremove={(eventId, event) => ask("delete", eventId, event)}
+          onclose={() => undefined}
+          embedded
+        />
+      {/snippet}
+    </GalleryView>
+    </div>
+    {:else}
     <FriendlyHearts messages={timelineMessages} {timeline} />
-    <div class="timeline-mask col flex-max min-0">
+    <div class="timeline-mask col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: gallery ? motion(420) : 0 }}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <ol class="timeline col flex-max min-0 travel-{travel || 'idle'}" bind:this={timeline} onanimationend={(event) => event.target === timeline && travel.startsWith("in") && (travel = "")} {onscroll} onclick={onmentionclick} onwheel={unpin} ontouchstart={unpin} onkeydown={unpin} onpointerdown={unpin}>
       {#if $canLoadOlder}
@@ -2014,28 +2086,7 @@
               </p>
             {/if}
             {#if canReact(message) && reactions.get(message.eventId)?.length}
-              {@const groups = reactions.get(message.eventId) ?? []}
-              <div class="reactions row align-centre gap-xs" transition:slide={{ duration: motion(220), easing: cubicOut }}>
-                {#each groups as group (group.key)}
-                  <button
-                    type="button"
-                    class="reaction row-nw align-centre gap-xs sm bold press"
-                    class:own={!!group.own}
-                    aria-pressed={!!group.own}
-                    aria-label={reactedLabel(group)}
-                    use:tooltip={reactedLabel(group)}
-                    in:scale={{ start: 0.4, duration: motion(340), easing: backOut, opacity: 0 }}
-                    out:scale={{ start: 0.5, duration: motion(180), easing: cubicOut, opacity: 0 }}
-                    animate:flip={{ duration: motion(260), easing: cubicOut }}
-                    use:reactionMotion={{ id: `${message.eventId}|${group.key}`, count: group.senders.length, own: !!group.own }}
-                    onclick={() => toggleReaction(message.eventId, group.key)}
-                    use:entityMenu={() => reactionItems(message, group)}
-                  ><span class="reaction-key"><ReactionKey key={group.key} label={keyLabel(group.key, group.shortcode)} /></span><span class="reaction-count"><span class="reaction-now">{group.senders.length}</span></span></button>
-                {/each}
-                <button type="button" class="reaction reaction-add row centre press" aria-label={text("chat", "add_reaction")} use:tooltip={text("chat", "add_reaction")} aria-haspopup="dialog" onclick={(event) => openReactions(message, event.currentTarget)}>
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d={ICONS.react} /></svg>
-                </button>
-              </div>
+              {@render reactionRow(message)}
             {/if}
             {#if threads.get(message.eventId)?.count}
               {@const summary = threads.get(message.eventId)!}
@@ -2140,6 +2191,7 @@
       {/if}
     </ol>
     </div>
+    {/if}
     {/key}
 
     <div class="unread-wrap row centre" class:shown={showUnread} inert={!showUnread}>
@@ -2187,6 +2239,8 @@
       </div>
     {:else}
     <Composer
+      floating={grid}
+      media={grid}
       bind:draft
       bind:field={composer}
       bind:pills
@@ -2197,14 +2251,14 @@
       keepImageMetadata={settings?.keepImageMetadata}
       onsend={send}
       oncancelreply={() => (replying = null)}
-      onfiles={addFiles}
+      onfiles={(files) => (grid ? addFiles(files).then(send) : addFiles(files))}
       onremove={removePending}
       onreplace={replacePending}
       oneditlast={editLast}
       onmetadata={setKeepImageMetadata}
       onpoll={() => (pollOpen = true)}
       onlocation={shareLocation}
-      ongif={sendComposerGif}
+      ongif={!gallery || gifsOf($currentRoom) ? sendComposerGif : undefined}
     />
     {/if}
 

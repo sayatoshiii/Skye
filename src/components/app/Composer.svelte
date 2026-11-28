@@ -22,6 +22,8 @@
   import { EDITABLE } from "../../scripts/misc/image-editor";
 
   type Props = {
+    floating?: boolean;
+    media?: boolean;
     draft: string;
     pills?: Pill[];
     field?: HTMLTextAreaElement;
@@ -61,6 +63,8 @@
     onpoll,
     onlocation,
     ongif,
+    floating = false,
+    media = false,
   }: Props = $props();
 
   const text = (...path: string[]) => getLocalisedText(undefined, ...path) as string;
@@ -126,7 +130,7 @@
   };
 </script>
 
-<form class="composer" onsubmit={(event) => { event.preventDefault(); onsend(); }}>
+<form class="composer" class:floating class:media onsubmit={(event) => { event.preventDefault(); onsend(); }}>
   <div class="dock col" bind:clientHeight={dockHeight}>
     {#if replying}
       <div class="reply-bar row-nw align-centre gap-sm sm">
@@ -177,13 +181,21 @@
       {/if}
     {/if}
     <div class="field row-nw align-centre gap-sm">
-      <button type="button" class="icon attach ghost press" aria-label={text("media", "more")} aria-haspopup="menu" use:tooltip={text("media", "more")} use:menu={plusItems} onclick={openPlus}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <path fill="currentColor" d={MENU_ICONS.add} />
-        </svg>
-      </button>
-      <input class="sr-only" type="file" multiple tabindex="-1" aria-hidden="true" bind:this={picker} onchange={onpick} />
-      <EditorField bind:this={editor} bind:value={draft} bind:pills bind:field {label} composer onsubmit={onsend} {onkey} {onfiles} />
+      {#if media}
+        <button type="button" class="icon attach ghost press" aria-label={text("media", "add_photos")} use:tooltip={text("media", "add_photos")} onclick={() => picker?.click()}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d={MENU_ICONS.image} /></svg>
+        </button>
+      {:else}
+        <button type="button" class="icon attach ghost press" aria-label={text("media", "more")} aria-haspopup="menu" use:tooltip={text("media", "more")} use:menu={plusItems} onclick={openPlus}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" d={MENU_ICONS.add} />
+          </svg>
+        </button>
+      {/if}
+      <input class="sr-only" type="file" multiple accept={media ? "image/*,video/*" : undefined} tabindex="-1" aria-hidden="true" bind:this={picker} onchange={onpick} />
+      {#if !media}
+        <EditorField bind:this={editor} bind:value={draft} bind:pills bind:field {label} composer onsubmit={onsend} {onkey} {onfiles} />
+      {/if}
       {#if ongif}
         <button
           type="button"
@@ -197,6 +209,7 @@
           onclick={() => (gifOpen ? gifPicker?.dismiss() : (emojiPicker?.dismiss(), (gifOpen = true)))}
         ><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><mask id="composer-gif-mask"><rect width="24" height="24" fill="white" /><text x="12" y="15.6" text-anchor="middle" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif" letter-spacing="0.4" fill="black">GIF</text></mask><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="currentColor" mask="url(#composer-gif-mask)" /></svg></button>
       {/if}
+      {#if !media}
       <button
         type="button"
         class="icon emoji-button ghost press"
@@ -215,6 +228,7 @@
           <path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3 10l12 2-12 2 .4 6.4Z" />
         </svg>
       </button>
+      {/if}
     </div>
   </div>
 </form>
@@ -245,6 +259,69 @@
   .dock {
     pointer-events: auto;
     gap: var(--azure-spacing-sm);
+  }
+
+  .floating::before {
+    content: "";
+    position: absolute;
+    inset: -48px 0 0;
+    z-index: -1;
+    background: linear-gradient(transparent, color-mix(in oklab, var(--colours-background) 85%, transparent) 70%);
+    pointer-events: none;
+  }
+
+  .media {
+    inset: auto auto 0 0;
+  }
+
+  .media::before {
+    display: none;
+  }
+
+  .media .field {
+    width: max-content;
+    padding: 3px;
+    border-radius: var(--azure-radius-pill);
+    border-color: color-mix(in oklab, white 12%, transparent);
+    background-color: color-mix(in oklab, var(--colours-background) 50%, transparent);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  }
+
+  .media .field :global(.icon) {
+    border-radius: 50%;
+    color: white;
+  }
+
+  .media .field :global(.icon:hover) {
+    background-color: color-mix(in oklab, white 12%, transparent);
+  }
+
+  .media .attach svg {
+    transition:
+      scale 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      rotate 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      translate 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .media .attach:is(:hover, :active) svg {
+    transform: none;
+  }
+
+  .media .attach:hover svg {
+    scale: 1.15;
+    rotate: -8deg;
+    translate: 0 -1px;
+  }
+
+  .media .attach:active svg {
+    scale: 0.92;
+    rotate: 0deg;
+    transition-duration: 120ms;
+  }
+
+  .floating .field {
+    background-color: color-mix(in oklab, var(--colours-surface-raised) 62%, transparent);
+    backdrop-filter: blur(18px) saturate(1.4);
   }
 
   .field {

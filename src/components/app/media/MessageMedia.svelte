@@ -14,7 +14,7 @@
   import { tooltip } from "../../../scripts/misc/tooltip";
   import { starburst } from "../../../scripts/misc/starburst";
 
-  let { content, sticker = false, sender, ts, preview, still, progress, oncancel }: { content: Record<string, any>; sticker?: boolean; sender?: string; ts?: number; preview?: string; still?: string; progress?: number; oncancel?: () => void } = $props();
+  let { content, sticker = false, tile = false, stage = false, onopen, sender, ts, preview, still, progress, oncancel }: { content: Record<string, any>; sticker?: boolean; tile?: boolean; stage?: boolean; onopen?: () => void; sender?: string; ts?: number; preview?: string; still?: string; progress?: number; oncancel?: () => void } = $props();
 
   const text = (...path: string[]) => getLocalisedText(undefined, ...path) as string;
 
@@ -81,7 +81,7 @@
     if (!link) acquire(source, playType, (value) => (link = value), true);
   };
 
-  const open = () => lightbox.set({ source, mimetype, name, w: info.w, h: info.h });
+  const open = () => (onopen ? onopen() : lightbox.set({ source, mimetype, name, w: info.w, h: info.h }));
 
   const download = async () => {
     downloading = true;
@@ -94,9 +94,11 @@
   <div
     class="frame"
     class:sticker
-    class:sized={!!size}
-    style:width={size ? `${size.w}px` : undefined}
-    style:aspect-ratio={size?.ratio}
+    class:tile={tile || stage}
+    class:stage
+    class:sized={!!size && !tile && !stage}
+    style:width={size && !tile && !stage ? `${size.w}px` : undefined}
+    style:aspect-ratio={tile || stage ? undefined : size?.ratio}
     use:nearViewport={onvisible}
   >
     {#if failed}
@@ -188,6 +190,28 @@
     border-radius: var(--azure-radius-md);
     border: 1px solid var(--colours-outline-hairline);
     background-color: var(--colours-surface);
+  }
+
+  .frame.tile {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    aspect-ratio: auto;
+    margin: 0;
+    border-radius: 0;
+    border: 0;
+  }
+
+  .frame.tile :is(img, video) {
+    object-fit: cover;
+  }
+
+  .frame.stage {
+    background-color: black;
+  }
+
+  .frame.stage :is(img, video) {
+    object-fit: contain;
   }
 
   .frame.sticker {
