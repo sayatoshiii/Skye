@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { slide } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
@@ -153,6 +153,11 @@
 
   $effect(() => {
     const id = rootId;
+    const room = roomId;
+    return untrack(() => reset(id, room));
+  });
+
+  const reset = (id: string | null | undefined, roomId: string) => {
     older = [];
     roots = [];
     next = null;
@@ -168,7 +173,7 @@
     loadThread(id, null, []).then(() => settle(true));
     tick().then(() => field?.focus({ preventScroll: true }));
     return () => (alive = false);
-  });
+  };
 
   $effect(() => {
     replies.length;
@@ -661,6 +666,7 @@
 
   .entry {
     align-items: flex-start;
+    border-radius: var(--azure-radius-md);
     padding: var(--azure-spacing-sm) var(--azure-spacing-md);
     transition: background-color var(--azure-duration-fast) var(--azure-ease-out);
     animation: entry-in var(--azure-duration-md) cubic-bezier(0.32, 0.72, 0, 1);
