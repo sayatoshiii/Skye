@@ -319,7 +319,7 @@ export const createTimeline = ({
 
     try {
       const encrypted =
-        (await crypto.encryptEvent?.(type, content, roomId)) ?? null;
+        type === "m.reaction" ? null : ((await crypto.encryptEvent?.(type, content, roomId)) ?? null);
       const [sendType, sendContent] = encrypted
         ? [encrypted.type, encrypted.content]
         : [type, content];
