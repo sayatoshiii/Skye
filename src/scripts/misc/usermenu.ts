@@ -4,6 +4,7 @@ import { currentRoomId, joinedMembers, rooms } from "../stores/matrix";
 import { composerMentions } from "./mentions";
 import { openUserMenu, userMenu } from "../stores/navigation.svelte";
 import { toastKey } from "../stores/toast";
+import { openMiniProfile } from "../stores/profile";
 import { longpress } from "./longpress";
 
 type Target = { userId: string; roomId?: string } | undefined;
@@ -26,6 +27,19 @@ export const usermenu = (node: HTMLElement, target: Target) => {
       press.destroy();
       node.removeEventListener("contextmenu", oncontextmenu);
     },
+  };
+};
+
+export const profile = (node: HTMLElement, target: Target) => {
+  let current = target;
+  const menu = usermenu(node, target);
+  const onclick = (event: MouseEvent) => current && (event.stopPropagation(), openMiniProfile(current.userId, node, "right", current.roomId ?? get(currentRoomId) ?? undefined));
+  node.dataset.profileTrigger = "";
+  node.addEventListener("click", onclick);
+
+  return {
+    update: (next: Target) => ((current = next), menu.update(next)),
+    destroy: () => (menu.destroy(), node.removeEventListener("click", onclick)),
   };
 };
 

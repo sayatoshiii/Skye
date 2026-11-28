@@ -2,15 +2,24 @@
   import { drift, haze } from "../../scripts/misc/haze";
   import { cubicOut } from "svelte/easing";
 
-  let { kind, count = 8 }: { kind: "rooms" | "rail" | "messages"; count?: number } = $props();
+  let { kind, count = 8 }: { kind: "rooms" | "rail" | "messages" | "tiles" | "posts"; count?: number } = $props();
 
   const widths = [62, 48, 74, 40, 56, 68, 44, 52, 70, 38, 60, 50];
 </script>
 
 <div class="skeleton {kind}" aria-hidden="true" in:haze={{ blur: 8, duration: 420, easing: cubicOut, scale: 1 }} out:drift={{ blur: 8, duration: 280, easing: cubicOut, scale: 1 }}>
   {#each { length: count }, index}
-    <div class="row" style:--delay={`${index * 45}ms`}>
-      {#if kind === "rail"}
+    <div class="row" style:--delay={`${index * 45}ms`} style:--grow={widths[index % widths.length] / 50}>
+      {#if kind === "tiles"}
+        <span class="bone tile"></span>
+      {:else if kind === "posts"}
+        <span class="bone avatar"></span>
+        <span class="lines">
+          <span class="bone line name" style:width={`${widths[(index + 2) % widths.length]}%`}></span>
+          <span class="bone line" style:width={`${widths[index % widths.length] + 24}%`}></span>
+          <span class="bone line" style:width="22%"></span>
+        </span>
+      {:else if kind === "rail"}
         <span class="bone circle"></span>
       {:else if kind === "rooms"}
         <span class="bone dot"></span>
@@ -56,6 +65,60 @@
     height: 100%;
     padding: var(--azure-spacing-lg);
     overflow: hidden;
+  }
+
+  .tiles {
+    position: absolute;
+    inset: 0;
+    flex-flow: row wrap;
+    align-content: stretch;
+    gap: 4px;
+    overflow: hidden;
+    container-type: size;
+  }
+
+  .tiles .row {
+    flex: var(--grow) 1 28%;
+    height: calc(50% - 2px);
+  }
+
+  @container (max-width: 560px) {
+    .tiles .row {
+      flex: 1 1 40%;
+    }
+
+    .tiles .row:nth-child(n + 5) {
+      display: none;
+    }
+  }
+
+  @container (max-width: 340px) {
+    .tiles .row {
+      flex-basis: 100%;
+      height: calc((100% - 8px) / 3);
+    }
+
+    .tiles .row:nth-child(n + 4) {
+      display: none;
+    }
+  }
+
+  .bone.tile {
+    flex: 1;
+    height: 100%;
+    border-radius: var(--azure-radius-md);
+  }
+
+  .posts {
+    gap: var(--azure-spacing-sm);
+  }
+
+  .posts .row {
+    align-items: flex-start;
+    gap: var(--azure-spacing-md);
+    padding: var(--azure-spacing-md);
+    border-radius: var(--azure-radius-lg);
+    background-color: var(--colours-surface);
   }
 
   .row {

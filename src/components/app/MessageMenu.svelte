@@ -29,6 +29,7 @@
     minWidth,
     quick,
     quickLabel,
+    align = "start",
     onclose,
   }: {
     items: MenuItem[];
@@ -38,6 +39,7 @@
     minWidth?: number;
     quick?: { key: string; active: boolean; run: () => void }[];
     quickLabel?: string;
+    align?: "start" | "end";
     onclose: () => void;
   } = $props();
 
@@ -78,7 +80,7 @@
       const above = at.y - gap;
       const flip = rect.height > below && above > below;
 
-      left = Math.max(gap, Math.min(at.x, innerWidth - rect.width - gap));
+      left = Math.max(gap, Math.min(align === "end" ? at.x - menu.offsetWidth : at.x, innerWidth - menu.offsetWidth - gap));
       top = Math.max(gap, Math.min(flip ? at.y - rect.height : at.y, innerHeight - rect.height - gap));
       menu.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
     });
@@ -165,7 +167,7 @@
 <span class="portal-anchor" hidden></span>
 <div class="layer" class:closing={exit.closing} class:dragging role="presentation" use:portal>
   <button type="button" class="scrim ghost" tabindex="-1" aria-hidden="true" onclick={dismiss} oncontextmenu={reopen} style:opacity={pull > 0 ? Math.max(0.2, 1 - pull / 360) : null}></button>
-  <div class="menu col" role="menu" style:transform={pull ? `translateY(${pull}px)` : null} onanimationend={exit.onanimationend} inert={exit.closing} aria-label={label} tabindex="-1" bind:this={menu} style:left="{left}px" style:top="{top}px" style:min-width={minWidth ? `${minWidth}px` : undefined} {onkeydown}>
+  <div class="menu col" class:end={align === "end"} role="menu" style:transform={pull ? `translateY(${pull}px)` : null} onanimationend={exit.onanimationend} inert={exit.closing} aria-label={label} tabindex="-1" bind:this={menu} style:left="{left}px" style:top="{top}px" style:min-width={minWidth ? `${minWidth}px` : undefined} {onkeydown}>
     <span class="handle" aria-hidden="true"></span>
     {#if quick?.length}
       <div class="quick row-nw" role="group" aria-label={quickLabel}>
@@ -215,6 +217,10 @@
       0 0 32px -16px var(--colours-accent-glow);
     outline: none;
     transform-origin: top left;
+  }
+
+  .menu.end {
+    transform-origin: top right;
     animation: pop var(--azure-duration-md) var(--azure-ease-spring);
   }
 

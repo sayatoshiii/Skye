@@ -4,13 +4,13 @@ import { longpress } from "./longpress";
 
 type Build = (() => MenuItem[]) | undefined;
 
-export const entityMenu = $state<{ request: { items: MenuItem[]; x: number; y: number } | null }>({ request: null });
+export const entityMenu = $state<{ request: { items: MenuItem[]; x: number; y: number; align?: "start" | "end" } | null }>({ request: null });
 
 export const entityText = (...path: string[]) => getLocalisedText(undefined, "entity_menu", ...path) as string;
 
-export const openEntityMenu = (items: MenuItem[], x: number, y: number) => {
+export const openEntityMenu = (items: MenuItem[], x: number, y: number, align?: "start" | "end") => {
   if (entityMenu.request || !items.length) return;
-  entityMenu.request = { items, x, y };
+  entityMenu.request = { items, x, y, align };
 };
 
 export const menu = (node: HTMLElement, build: Build) => {

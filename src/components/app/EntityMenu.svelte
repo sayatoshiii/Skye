@@ -6,6 +6,6 @@
 {#if entityMenu.request}
   {@const request = entityMenu.request}
   {#key request}
-    <MessageMenu items={request.items} x={request.x} y={request.y} label={entityText("actions")} onclose={() => (entityMenu.request = null)} />
+    <MessageMenu items={request.items} x={request.x} y={request.y} align={request.align} label={entityText("actions")} onclose={() => (entityMenu.request = null)} />
   {/key}
 {/if}

@@ -313,6 +313,8 @@
     closeSuggest();
   };
 
+  export const focus = () => field?.focus();
+
   export const insert = (value: string) => {
     if (!field) return;
     const from = field.selectionStart;

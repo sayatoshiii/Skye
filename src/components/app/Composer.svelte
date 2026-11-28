@@ -5,10 +5,7 @@
 <script lang="ts">
   import { tooltip } from "../../scripts/misc/tooltip";
   import EmojiText from "../ui/EmojiText.svelte";
-  import { getEmojiURL } from "../../scripts/misc/emoji";
-  import { twemojiFile } from "../../scripts/misc/emoji-data";
-  import { useEmoji } from "../../scripts/settings/emoji";
-  import EmojiPicker from "./EmojiPicker.svelte";
+  import EmojiButton from "../ui/EmojiButton.svelte";
   import GifPicker from "./GifPicker.svelte";
   import type { GifFavourite } from "../../scripts/settings/gifs";
   import EditorField from "./EditorField.svelte";
@@ -73,17 +70,12 @@
     reply: "M10 8 5 12l5 4M5 12h9a5 5 0 0 1 5 5v1",
   };
 
-  const FACES = ["😀", "😄", "😁", "😆", "😊", "😉", "😎", "🤩", "🥳", "😺", "🙂", "🤗"];
-
   let picker: HTMLInputElement | undefined = $state();
   let editor: EditorField | undefined = $state();
-  let pickerButton: HTMLButtonElement | undefined = $state();
-  let pickerOpen = $state(false);
-  let emojiPicker: EmojiPicker | undefined = $state();
+  let emojiButton: EmojiButton | undefined = $state();
   let gifButton: HTMLButtonElement | undefined = $state();
   let gifOpen = $state(false);
   let gifPicker: GifPicker | undefined = $state();
-  let face = $state(FACES[0]);
   let editing: Pending | null = $state.raw(null);
   const sessions = new Map<number, EditorSession>();
 
@@ -94,15 +86,6 @@
   const hasJpeg = $derived(pending.some((item) => item.file.type === "image/jpeg"));
   const ready = $derived(!!draft.trim() || pending.some((item) => !item.error && item.progress === null));
   const replyParts = $derived(text("chat", "replying_to").split("{name}"));
-
-  const twemojiSrc = (unicode: string) => getEmojiURL(twemojiFile(unicode));
-  const shuffleFace = () => (face = FACES[Math.floor(Math.random() * FACES.length)]);
-
-  const insertPicked = (unicode: string, keepOpen: boolean) => {
-    editor?.insert(unicode);
-    useEmoji(unicode);
-    if (keepOpen) pickerOpen = true;
-  };
 
   const onkey = (event: KeyboardEvent) => {
     if (event.key === "ArrowUp" && !draft && !event.shiftKey) {
@@ -206,23 +189,11 @@
           aria-expanded={gifOpen}
           aria-haspopup="dialog"
           bind:this={gifButton}
-          onclick={() => (gifOpen ? gifPicker?.dismiss() : (emojiPicker?.dismiss(), (gifOpen = true)))}
+          onclick={() => (gifOpen ? gifPicker?.dismiss() : (emojiButton?.dismiss(), (gifOpen = true)))}
         ><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><mask id="composer-gif-mask"><rect width="24" height="24" fill="white" /><text x="12" y="15.6" text-anchor="middle" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif" letter-spacing="0.4" fill="black">GIF</text></mask><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="currentColor" mask="url(#composer-gif-mask)" /></svg></button>
       {/if}
       {#if !media}
-      <button
-        type="button"
-        class="icon emoji-button ghost press"
-        class:open={pickerOpen}
-        aria-label={text("emoji", "open_picker")} use:tooltip={text("emoji", "open_picker")}
-        aria-expanded={pickerOpen}
-        aria-haspopup="dialog"
-        bind:this={pickerButton}
-        onmouseenter={shuffleFace}
-        onclick={() => (pickerOpen ? emojiPicker?.dismiss() : (pickerOpen = true))}
-      >
-        <img src={twemojiSrc(face)} alt="" width="20" height="20" draggable="false" />
-      </button>
+      <EmojiButton bind:this={emojiButton} oninsert={(unicode) => editor?.insert(unicode)} ongif={ongif && (() => (gifOpen = true))} />
       <button type="submit" class="icon send ghost press" class:ready aria-label={text("chat", "send")} use:tooltip={text("chat", "send")}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3 10l12 2-12 2 .4 6.4Z" />
@@ -232,10 +203,6 @@
     </div>
   </div>
 </form>
-
-{#if pickerOpen && pickerButton}
-  <EmojiPicker bind:this={emojiPicker} anchor={pickerButton} oninsert={insertPicked} onclose={() => (pickerOpen = false)} ongif={ongif && (() => (gifOpen = true))} />
-{/if}
 
 {#if gifOpen && gifButton && ongif}
   <GifPicker bind:this={gifPicker} anchor={gifButton} onpick={ongif} onclose={() => (gifOpen = false)} />
@@ -586,28 +553,6 @@
   .gif-toggle:is(:hover, :focus-visible, .open) svg {
     opacity: 1;
     color: var(--colours-text-strong);
-    transform: scale(1.14);
-  }
-
-  .emoji-button {
-    display: grid;
-    place-items: center;
-  }
-
-  .emoji-button img {
-    width: 20px;
-    height: 20px;
-    filter: grayscale(1) brightness(1.6);
-    opacity: 0.45;
-    transition:
-      filter var(--azure-duration-fast) var(--azure-ease-out),
-      opacity var(--azure-duration-fast) var(--azure-ease-out),
-      transform var(--azure-duration-md) var(--azure-ease-spring);
-  }
-
-  .emoji-button:is(:hover, :focus-visible, .open) img {
-    filter: none;
-    opacity: 1;
     transform: scale(1.14);
   }
 

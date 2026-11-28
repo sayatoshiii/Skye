@@ -477,3 +477,22 @@
 .roll-slot > * {
   grid-area: 1 / 1;
 }
+
+@property --edge {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.edge-fade {
+  mask-image: linear-gradient(to bottom, transparent, black var(--edge));
+  animation: edge-fade linear both;
+  animation-timeline: scroll(self);
+  animation-range: 0 48px;
+}
+
+@keyframes edge-fade {
+  to {
+    --edge: 36px;
+  }
+}

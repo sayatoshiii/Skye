@@ -18,3 +18,23 @@ export const drift = (node: HTMLElement, options: HazeOptions = {}): TransitionC
   Object.assign(node.style, { position: "absolute", top: `${top - parent.top}px`, left: `${left - parent.left}px`, width: `${width}px`, height: `${height}px` });
   return haze(node, options);
 };
+
+export const pop = (_node: Element, { deflate = false, duration = 520 }: { deflate?: boolean; duration?: number } = {}) => ({
+  duration,
+  css: (t: number) => {
+    const wave = Math.sin(t * Math.PI);
+    return deflate
+      ? `scale: ${1 - 0.35 * wave * (1 - t)}; rotate: ${Math.sin(t * Math.PI * 3) * 14 * (1 - t)}deg; opacity: ${0.5 + 0.5 * t}`
+      : `scale: ${0.6 + 0.4 * t + 0.45 * wave}`;
+  },
+});
+
+export const fold = (node: HTMLElement, { duration = 320 }: { duration?: number } = {}) => {
+  const width = node.offsetWidth;
+  const pad = parseFloat(getComputedStyle(node).paddingLeft);
+  return {
+    duration,
+    easing: (t: number) => 1 - Math.pow(1 - t, 3),
+    css: (t: number) => `max-width: ${t * width}px; padding-left: ${t * pad}px; opacity: ${t}; filter: blur(${(1 - t) * 4}px); overflow: clip`,
+  };
+};
