@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
+  import Button from "../ui/Button.svelte";
   import { onMount } from "svelte";
   import { native } from "../../scripts/misc/native";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
@@ -97,7 +99,7 @@
       <p class="state xs bold" data-state={permission}>{text(permission)}</p>
     </div>
     {#if permission === "default"}
-      <button type="button" class="set-button primary ghost press" disabled={asking} onclick={enable}>{getLocalisedText(undefined, "notifications", "enable")}</button>
+      <Button variant="primary" disabled={asking} onclick={enable}>{getLocalisedText(undefined, "notifications", "enable")}</Button>
     {:else}
       <Toggle checked={permission === "granted"} disabled label={text("desktop")} />
     {/if}
@@ -150,13 +152,13 @@
   <p class="set-hint">{text("keywords_hint")}</p>
   <form class="row-nw gap-sm" onsubmit={(event) => (event.preventDefault(), submit())}>
     <span class="set-input flex-max min-0" use:menu={addItems}><input bind:value={draft} maxlength="100" aria-label={text("keyword_label")} placeholder={text("keyword_placeholder")} /></span>
-    <button type="submit" class="set-button primary ghost press" disabled={!draft.trim()} use:menu={addItems}>{text("keyword_add")}</button>
+    <Button variant="primary" type="submit" disabled={!draft.trim()} {@attach fromAction(menu, () => addItems)}>{text("keyword_add")}</Button>
   </form>
   <ul class="set-rows keywords">
     {#each keywords(rules) as rule (rule.rule_id)}
       <li class="set-row" use:menu={() => keywordItems(rule.rule_id, rule.pattern ?? "")} transition:reveal>
         <span class="set-title truncate">{rule.pattern}</span>
-        <button type="button" class="set-button ghost press" use:menu={() => keywordItems(rule.rule_id, rule.pattern ?? "")} onclick={() => removeKeyword(rule.rule_id)}>{text("keyword_remove")}</button>
+        <Button variant="outline" {@attach fromAction(menu, () => () => keywordItems(rule.rule_id, rule.pattern ?? ""))} onclick={() => removeKeyword(rule.rule_id)}>{text("keyword_remove")}</Button>
       </li>
     {/each}
   </ul>

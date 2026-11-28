@@ -171,61 +171,14 @@
   padding: var(--azure-spacing-sm) 0;
 }
 
-.set-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--azure-spacing-xs);
-  flex: none;
-  min-width: 100px;
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  font-size: var(--text-md);
-  font-weight: 500;
-  color: var(--colours-text-strong);
-  background-color: var(--fill);
-  white-space: nowrap;
-}
 
-.set-button:hover:not(:disabled) {
-  background-color: color-mix(in oklab, white 10%, var(--card));
-}
 
-.set-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 
-.set-button.primary {
-  border-color: transparent;
-  color: var(--colours-on-accent);
-  background-color: color-mix(in oklab, var(--colours-accent) 85%, black);
-}
 
-.set-button.primary:hover:not(:disabled) {
-  background-color: var(--colours-accent);
-}
 
-.set-button.danger {
-  border-color: transparent;
-  color: white;
-  background-color: color-mix(in oklab, var(--colours-danger) 85%, black);
-}
 
-.set-button.danger:hover:not(:disabled) {
-  background-color: var(--colours-danger);
-}
 
-.set-button.quiet-danger {
-  border-color: transparent;
-  color: var(--colours-danger);
-}
 
-.set-button.quiet-danger:hover:not(:disabled) {
-  background-color: var(--colours-danger-soft);
-}
 
 .set-choice {
   position: relative;
@@ -265,10 +218,8 @@
   .set-choice-option {
     min-height: var(--azure-touch);
   }
-}
 
-@media (max-width: 767px) {
-  .set-button {
+  .settings-layer .button:not(.icon) {
     min-height: var(--azure-touch);
   }
 }

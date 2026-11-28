@@ -138,8 +138,8 @@
 {#snippet rename(device: Device)}
   <form class="rename row-nw gap-sm" onsubmit={(event) => saveRename(event, device)}>
     <span class="set-input flex-max min-0"><input bind:value={draft} maxlength="100" aria-label={dev("name_label")} /></span>
-    <button type="button" class="set-button ghost press" onclick={() => (editing = null)}>{text("cancel")}</button>
-    <button type="submit" class="set-button primary ghost press" disabled={saving}>{text("save")}</button>
+    <Button variant="outline" onclick={() => (editing = null)}>{text("cancel")}</Button>
+    <Button variant="primary" type="submit" disabled={saving}>{text("save")}</Button>
   </form>
 {/snippet}
 
@@ -160,7 +160,7 @@
 {#if failed}
   <div class="set-panel set-row">
     <p class="set-hint">{dev("load_failed")}</p>
-    <button type="button" class="set-button ghost press" onclick={load}>{dev("retry")}</button>
+    <Button variant="outline" onclick={load}>{dev("retry")}</Button>
   </div>
 {:else if !devices}
   <p class="set-hint">{dev("loading")}</p>
@@ -181,7 +181,7 @@
         {:else}
           <div class="row-nw align-centre gap-md">
             {@render info(mine)}
-            <button type="button" class="set-button ghost press" onclick={() => startRename(mine)}>{dev("rename")}</button>
+            <Button variant="outline" onclick={() => startRename(mine)}>{dev("rename")}</Button>
           </div>
         {/if}
       </div>
@@ -200,8 +200,8 @@
               <div class="row-nw align-centre gap-md">
                 {@render info(device)}
                 <span class="row-nw gap-xs actions">
-                  <button type="button" class="set-button ghost press" onclick={() => startRename(device)}>{dev("rename")}</button>
-                  <button type="button" class="set-button quiet-danger ghost press" onclick={() => askRemove(device)}>{dev("sign_out")}</button>
+                  <Button variant="outline" onclick={() => startRename(device)}>{dev("rename")}</Button>
+                  <Button variant="quiet-danger" onclick={() => askRemove(device)}>{dev("sign_out")}</Button>
                 </span>
               </div>
             {/if}
@@ -209,7 +209,7 @@
         {/each}
       </ul>
       <div class="row-nw">
-        <button type="button" class="set-button danger ghost press" onclick={() => askRemove("others")}>{dev("sign_out_all")}</button>
+        <Button variant="danger" onclick={() => askRemove("others")}>{dev("sign_out_all")}</Button>
       </div>
     {:else}
       <p class="set-hint">{dev("none_other")}</p>

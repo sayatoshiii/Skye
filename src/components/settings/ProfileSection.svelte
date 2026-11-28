@@ -186,7 +186,7 @@
       <div class="row gap-sm">
         <Button variant="outline" icon={MENU_ICONS.image} onclick={() => pick("avatar")}>{account("change_avatar")}</Button>
         {#if has.avatar}
-          <button type="button" class="set-button quiet-danger ghost press" onclick={() => remove("avatar")}>{account("remove_avatar")}</button>
+          <Button variant="quiet-danger" icon={MENU_ICONS.delete} onclick={() => remove("avatar")}>{account("remove_avatar")}</Button>
         {/if}
       </div>
     </section>
@@ -197,7 +197,7 @@
         <div class="row gap-sm">
           <Button variant="outline" icon={MENU_ICONS.image} onclick={() => pick("banner")}>{account("change_banner")}</Button>
           {#if has.banner}
-            <button type="button" class="set-button quiet-danger ghost press" onclick={() => remove("banner")}>{account("remove_banner")}</button>
+            <Button variant="quiet-danger" icon={MENU_ICONS.delete} onclick={() => remove("banner")}>{account("remove_banner")}</Button>
           {/if}
         </div>
       {:else}
@@ -284,11 +284,7 @@
   :global(.stacked) .preview {
     position: static;
     order: -1;
-    align-items: center;
-  }
-
-  :global(.stacked) .preview .set-label {
-    align-self: flex-start;
+    align-items: flex-start;
   }
 
   :global(.stacked) .card {

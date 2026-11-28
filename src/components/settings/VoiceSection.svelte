@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
+  import Button from "../ui/Button.svelte";
   import { native } from "../../scripts/misc/native";
   import { nativeVoice } from "../../scripts/stores/nativeroom";
   import { onMount } from "svelte";
@@ -192,13 +194,13 @@
   <div class="allow" class:open={!labelled}>
     <div class="set-row min-0">
       <p class="set-hint">{text("allow_hint")}</p>
-      <button type="button" class="set-button primary ghost press" onclick={allow} use:menu={() => [{ id: "mic-allow", label: text("allow"), icon: MENU_ICONS.read, run: allow }]}>{text("allow")}</button>
+      <Button variant="primary" onclick={allow} {@attach fromAction(menu, () => () => [{ id: "mic-allow", label: text("allow"), icon: MENU_ICONS.read, run: allow }])}>{text("allow")}</Button>
     </div>
   </div>
   {@render picker("audioinput", inputs, prefs.input, text("input"))}
   <div class="set-row">
     <canvas class="wave flex-max" class:live={!!testing} bind:this={canvas} aria-hidden="true"></canvas>
-    <button type="button" class="set-button ghost press" onclick={test} use:menu={testItems}>{text(testing ? "testing" : "test")}</button>
+    <Button variant="outline" onclick={test} {@attach fromAction(menu, () => testItems)}>{text(testing ? "testing" : "test")}</Button>
   </div>
 </section>
 
@@ -222,7 +224,7 @@
   <div class="allow" class:open={!camerasLabelled}>
     <div class="set-row min-0">
       <p class="set-hint">{text("allow_camera_hint")}</p>
-      <button type="button" class="set-button primary ghost press" onclick={allowCamera} use:menu={() => [{ id: "camera-allow", label: text("allow_camera"), icon: MENU_ICONS.read, run: allowCamera }]}>{text("allow_camera")}</button>
+      <Button variant="primary" onclick={allowCamera} {@attach fromAction(menu, () => () => [{ id: "camera-allow", label: text("allow_camera"), icon: MENU_ICONS.read, run: allowCamera }])}>{text("allow_camera")}</Button>
     </div>
   </div>
   {@render picker("videoinput", cameras, prefs.camera, text("camera"))}
@@ -287,10 +289,10 @@
     <div class="ptt" class:open={prefs.pushToTalk}>
       <div class="set-row min-0" inert={!prefs.pushToTalk}>
         <span class="set-title">{text("key")}</span>
-        <button type="button" class="set-button ghost press key" class:recording onclick={() => (recording = !recording)} use:menu={keyItems}>
+        <Button variant="outline" class={["key", { recording }]} onclick={() => (recording = !recording)} {@attach fromAction(menu, () => keyItems)}>
           <Icon name="keyboard" size={16} />
           <span>{recording ? text("record") : prefs.pttLabel}</span>
-        </button>
+        </Button>
       </div>
     </div>
   </div>
@@ -305,8 +307,8 @@
         <p class="set-hint">{text("log_hint")}</p>
       </div>
       <div class="row-nw align-centre gap-md">
-        <button type="button" class="set-button ghost press" onclick={copyLog} use:menu={logItems}>{text("log_copy")}</button>
-        <button type="button" class="set-button ghost press" onclick={saveLog} use:menu={logItems}>{text("log_save")}</button>
+        <Button variant="outline" onclick={copyLog} {@attach fromAction(menu, () => logItems)}>{text("log_copy")}</Button>
+        <Button variant="outline" onclick={saveLog} {@attach fromAction(menu, () => logItems)}>{text("log_save")}</Button>
       </div>
     </div>
   </div>
@@ -471,7 +473,7 @@
     scale: 1.15;
   }
 
-  .key {
+  :global(.button.key) {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -480,7 +482,7 @@
     transition: background-color var(--azure-duration-slow) cubic-bezier(0.32, 0.72, 0, 1);
   }
 
-  .key.recording {
+  :global(.button.key.recording) {
     background: color-mix(in oklab, var(--colours-accent) 30%, var(--fill));
   }
 </style>

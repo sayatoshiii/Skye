@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import SettingsRow from "./SettingsRow.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
@@ -154,7 +155,7 @@
 <SettingsSection id="removal" title={me("removal")}>
   <div class="set-row">
     <p class="set-hint">{me("removal_hint")}</p>
-    <button type="button" class="set-button danger ghost press" onclick={() => open("deactivate")}>{me("deactivate")}</button>
+    <Button variant="danger" onclick={() => open("deactivate")}>{me("deactivate")}</Button>
   </div>
 </SettingsSection>
 

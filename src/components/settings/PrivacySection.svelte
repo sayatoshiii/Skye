@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
+  import Button from "../ui/Button.svelte";
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { getEncryptionStatus, historyRestored, restoreOpen, setupRecovery, unlockRecovery } from "../../scripts/stores/matrix";
   import { menu } from "../../scripts/misc/entitymenu.svelte";
@@ -176,7 +178,7 @@
             </span>
             <span class="set-value tight"><span class="pill" class:good={status[row.key]} class:bad={!status[row.key]}>{text(status[row.key] ? row.on : row.off)}</span></span>
             {#each actions as action (action)}
-              <button type="button" class="set-button ghost press" disabled={busy} use:menu={rowItems([action])} onclick={handlers[action]}>{text(action)}</button>
+              <Button variant="outline" disabled={busy} {@attach fromAction(menu, () => rowItems([action]))} onclick={handlers[action]}>{text(action)}</Button>
             {/each}
           </div>
         {/each}
@@ -207,8 +209,8 @@
     <div class="key col gap-sm" use:menu={keyItems}>
       <code class="recovery-key sm">{recoveryKey}</code>
       <div class="row gap-sm">
-        <button type="button" class="set-button ghost press" use:menu={keyItems} onclick={() => copied(recoveryKey)}>{text("recovery_copy")}</button>
-        <button type="button" class="set-button ghost press" use:menu={keyItems} onclick={downloadKey}>{text("recovery_download")}</button>
+        <Button variant="outline" {@attach fromAction(menu, () => keyItems)} onclick={() => copied(recoveryKey)}>{text("recovery_copy")}</Button>
+        <Button variant="outline" {@attach fromAction(menu, () => keyItems)} onclick={downloadKey}>{text("recovery_download")}</Button>
       </div>
     </div>
     <Toggle checked={saved} label={text("key_saved")} onchange={(on: boolean) => (saved = on)} />
@@ -237,7 +239,7 @@
           <span class="set-title truncate">{nameOf(userId)}</span>
           <span class="set-hint truncate">{userId}</span>
         </span>
-        <button type="button" class="set-button ghost press" onclick={() => setIgnored(userId, false)}>{text("unignore")}</button>
+        <Button variant="outline" onclick={() => setIgnored(userId, false)}>{text("unignore")}</Button>
       </li>
     {/each}
   </ul>
