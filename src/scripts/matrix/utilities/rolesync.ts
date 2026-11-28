@@ -46,7 +46,8 @@ export const planFor = ({ levels, roles, creators }: RoleSource, room: RoomSumma
   Object.entries(current).forEach(([userId, level]) => !(userId in target) && managed.has(level) && movable(userId, roomBase) && delete users[userId]);
   Object.entries(target).forEach(([userId, level]) => movable(userId, level) && (level === roomBase ? delete users[userId] : (users[userId] = level)));
   const blocked = Object.entries(target).filter(([userId, level]) => !fixed.has(userId) && (current[userId] ?? roomBase) !== level && !movable(userId, level)).length;
-  return { users, roles, blocked };
+  const shared = new Set(roles.map((role) => role.level));
+  return { users, roles: [...roles, ...readRoles(room).filter((role) => !shared.has(role.level))], blocked };
 };
 
 export const inSync = (source: RoleSource, room: RoomSummary, me: string) => {
@@ -125,4 +126,4 @@ const phrase = (key: string, values: Record<string, number>) =>
   Object.entries(values).reduce((out, [name, value]) => out.replaceAll(`{${name}}`, String(value)), getLocalisedText(undefined, "room_settings", "sync", key) as string);
 
 export const announceSync = ({ synced, skipped }: SyncOutcome, restored = false) =>
-  toast(skipped ? phrase(restored ? "restore_partial" : "partial", { synced, skipped }) : phrase(restored ? "restored" : "done", { count: synced }), { icon: "check", tone: skipped ? "danger" : "success" });
+  toast(skipped ? phrase(restored ? "restore_partial" : "partial", { synced, total: synced + skipped }) : phrase(`${restored ? "restored" : "done"}${synced === 1 ? "_one" : ""}`, { count: synced }), { icon: "check", tone: skipped ? "danger" : "success" });
