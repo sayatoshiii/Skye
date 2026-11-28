@@ -98,6 +98,7 @@
   import GalleryView from "./GalleryView.svelte";
   import ForumView, { type PostDraft } from "./ForumView.svelte";
   import LibraryView from "./LibraryView.svelte";
+  import { withDetails, type FileDetails } from "../../scripts/misc/library";
   import CalendarView, { type Rsvp, type RsvpState } from "./CalendarView.svelte";
   import { CALENDAR_CREATE, CALENDAR_EVENTS, CALENDARS_STATE, calendarContent, collect, isSkyeEvent, SKYE_EVENT, skyeContent, skyeEvent, toRfc, type CalendarEntry, type Draft } from "../../scripts/misc/calendar";
   import { sendState } from "../../scripts/matrix/utilities/state";
@@ -181,7 +182,7 @@
   let settings: MediaSettings | null = $state.raw(null);
   let pending: Pending[] = $state([]);
   let pendingCounter = 0;
-  type Upload = { id: number; roomId: string; file: File; encrypted: boolean; reply?: ReplyTarget; extra?: Record<string, any>; prepared?: PreparedAttachment; content: Record<string, any> | null; preview?: string; still?: string; progress?: number; failed: boolean; done: boolean; controller: AbortController; ts: number };
+  type Upload = { id: number; roomId: string; file: File; encrypted: boolean; reply?: ReplyTarget; extra?: Record<string, any>; details?: FileDetails; prepared?: PreparedAttachment; content: Record<string, any> | null; preview?: string; still?: string; progress?: number; failed: boolean; done: boolean; controller: AbortController; ts: number };
   let uploads: Upload[] = $state([]);
   let uploadChain: Promise<unknown> = Promise.resolve();
   const quietUploads = new Set<string>();
@@ -1169,7 +1170,8 @@
     try {
       const prepared = upload.prepared ?? (await stageUpload(upload));
       if (controller.signal.aborted) return;
-      const content = await uploadAttachment(active, prepared, upload.encrypted, (value) => (upload.progress = value), controller.signal, upload.extra);
+      const uploaded = await uploadAttachment(active, prepared, upload.encrypted, (value) => (upload.progress = value), controller.signal, upload.extra);
+      const content = upload.details ? withDetails(uploaded, upload.details) : uploaded;
       const media = content.file?.url ?? content.url;
       const types = (type: string) => [type, MEDIA.videoPlaybackTypes[type as keyof typeof MEDIA.videoPlaybackTypes]].filter(Boolean) as string[];
       seedMedia(media, prepared.file, types(prepared.mimetype), prepared.kind === "image" ? upload.preview : undefined);
@@ -1191,13 +1193,14 @@
     upload.prepared = prepared;
     upload.preview ??= prepared.kind === "file" ? undefined : URL.createObjectURL(prepared.file);
     upload.still = prepared.kind === "video" && prepared.thumbnail ? URL.createObjectURL(prepared.thumbnail) : undefined;
-    upload.content = { msgtype: `m.${prepared.kind}`, body: prepared.name, filename: prepared.name, info: { ...prepared.info, ...upload.extra, ...(prepared.thumbnailInfo ? { thumbnail_info: prepared.thumbnailInfo } : {}) } };
+    const staged = { msgtype: `m.${prepared.kind}`, body: prepared.name, filename: prepared.name, info: { ...prepared.info, ...upload.extra, ...(prepared.thumbnailInfo ? { thumbnail_info: prepared.thumbnailInfo } : {}) } };
+    upload.content = upload.details ? withDetails(staged, upload.details) : staged;
     return prepared;
   };
 
-  const uploadPending = (items: Pending[], roomId: string, roomEncrypted: boolean, reply?: ReplyTarget) => {
+  const uploadPending = (items: Pending[], roomId: string, roomEncrypted: boolean, reply?: ReplyTarget, details: (FileDetails | undefined)[] = []) => {
     const staged = items.map((item, index) => {
-      const upload: Upload = { id: item.id, roomId, file: item.file, encrypted: roomEncrypted, reply: index ? undefined : reply, extra: item.extra, content: null, preview: item.preview, failed: false, done: false, controller: new AbortController(), ts: Date.now() };
+      const upload: Upload = { id: item.id, roomId, file: item.file, encrypted: roomEncrypted, reply: index ? undefined : reply, extra: item.extra, details: details[index], content: null, preview: item.preview, failed: false, done: false, controller: new AbortController(), ts: Date.now() };
       uploads.push(upload);
       pending = pending.filter((entry) => entry.id !== item.id);
       const live = findUpload(upload.id)!;
@@ -1265,7 +1268,7 @@
     uploadPending([item], room.id, encrypted, reply);
   };
 
-  const uploadFiles = async (files: File[]) => {
+  const uploadFiles = async (files: File[], details: (FileDetails | undefined)[] = []) => {
     const target = room;
     if (!target) return;
     const before = new Set(pending);
@@ -1273,7 +1276,12 @@
     const added = pending.filter((item) => !before.has(item));
     pending = pending.filter((item) => !added.includes(item) || !item.error);
     added.forEach((item) => item.error && toast(item.error, { icon: "save", tone: "danger" }));
-    uploadPending(added.filter((item) => !item.error), target.id, encrypted);
+    uploadPending(added.filter((item) => !item.error), target.id, encrypted, undefined, added.map((item, index) => (item.error ? null : details[index])).filter((entry) => entry !== null));
+  };
+
+  const editFileDetails = (message: Message, details: FileDetails) => {
+    const next = withDetails(message.content, details);
+    return sendRoomEvent("m.room.message", { ...next, body: `* ${next.body}`, "m.new_content": next, "m.relates_to": { rel_type: "m.replace", event_id: message.eventId } });
   };
 
   const sendComposerGif = (gif: GifFavourite) => {
@@ -1431,6 +1439,7 @@
     if (!message.local && seenFrom(message).length) add("seen", text("chat", "seen_by_menu"), MENU_ICONS.seen, () => (people = { kind: "seen", message }));
     if (!message.local && message.kind !== "redacted") add("reply", text("chat", "reply"), MENU_ICONS.reply, () => (grid || board ? focusPost(message.id) : startReply(message)));
     if (message.kind === "redacted") add("hide-redacted", text("chat", "hide_redacted"), MENU_ICONS.hide, () => setHideRedacted(true));
+    if (shelf && message.sender === ownUserId && !message.local && ["m.file", "m.image", "m.video", "m.audio"].includes(message.content.msgtype)) add("file-details", text("library", "details_title"), MENU_ICONS.edit, () => libraryView?.edit(message));
     if (canEdit(message)) add("edit", text("chat", "edit"), MENU_ICONS.edit, () => startEdit(message));
     if (!message.local && message.kind !== "redacted" && !SYSTEM_KINDS.includes(message.kind)) add("thread", text("chat", threads.has(message.eventId) ? "view_thread" : "create_thread"), MENU_ICONS.thread, () => (grid || board ? focusPost(message.id) : openThread(message.eventId)));
 
@@ -1728,7 +1737,7 @@
     if (!isFileDrag(event)) return;
     event.preventDefault();
     if (!hasFiles(event)) return;
-    if (room) void (shelf ? uploadFiles : addFiles)([...(event.dataTransfer?.files ?? [])]);
+    if (room && !planner) void (shelf ? libraryView?.stage([...(event.dataTransfer?.files ?? [])]) : addFiles([...(event.dataTransfer?.files ?? [])]));
   };
 
 
@@ -1742,6 +1751,7 @@
   const likeOf = (message: Message) => likeById(message.eventId);
   let galleryView: { open: (id: string) => void } | undefined = $state();
   let forumView: { show: (id: string) => void } | undefined = $state();
+  let libraryView: { stage: (files: File[]) => void; edit: (message: Message) => void } | undefined = $state();
   const threadOf = (message: Message) => ({ count: threads.get(message.eventId)?.count ?? 0, latest: threads.get(message.eventId)?.latest?.origin_server_ts });
   const canPost = $derived(!!$currentRoom && !!ownUserId && canSendEvent($currentRoom, ownUserId, "m.room.message"));
   let drafting = $state<PostDraft[]>([]);
@@ -2097,7 +2107,7 @@
     </div>
     {:else if shelf}
     <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
-    <LibraryView items={timelineMessages} more={$canLoadOlder} onmore={() => void loadOlderMessages()} senderOf={getSender} oncontext={oncontextmenu} pending={uploads.filter((upload) => upload.roomId === room.id && upload.content).map((upload) => ({ id: upload.id, content: upload.content!, preview: upload.preview, progress: upload.progress, failed: upload.failed }))} oncancel={(id) => dropUpload(id)} onretry={(id) => void runUpload(id)} canUpload={canPost} onupload={uploadFiles} />
+    <LibraryView bind:this={libraryView} items={timelineMessages} canEdit={(message) => message.sender === ownUserId && !message.local} onedit={editFileDetails} canDelete={(message) => !message.local && !!$currentRoom && !!ownUserId && canRedact($currentRoom, ownUserId, message.sender)} ondelete={(message, event) => remove(message, event)} more={$canLoadOlder} onmore={() => void loadOlderMessages()} senderOf={getSender} oncontext={oncontextmenu} pending={uploads.filter((upload) => upload.roomId === room.id && upload.content).map((upload) => ({ id: upload.id, content: upload.content!, preview: upload.preview, progress: upload.progress, failed: upload.failed }))} oncancel={(id) => dropUpload(id)} onretry={(id) => void runUpload(id)} canUpload={canPost} onupload={uploadFiles} />
     </div>
     {:else}
     <FriendlyHearts messages={timelineMessages} {timeline} />

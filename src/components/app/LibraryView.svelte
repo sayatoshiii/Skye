@@ -22,6 +22,11 @@
   import SortPill from "../ui/SortPill.svelte";
   import MessageMedia from "./media/MessageMedia.svelte";
   import CodeViewer from "./media/CodeViewer.svelte";
+  import FileDetailsForm from "./FileDetailsForm.svelte";
+  import ConfirmDialog from "../ui/ConfirmDialog.svelte";
+  import Button from "../ui/Button.svelte";
+  import { openEntityMenu } from "../../scripts/misc/entitymenu.svelte";
+  import { detailsOf, sameDetails, type FileDetails } from "../../scripts/misc/library";
   import { getMediaBlob } from "../../scripts/matrix/utilities/media";
 
   type Kind = "all" | "files" | "images" | "videos" | "audio";
@@ -38,6 +43,10 @@
     onretry,
     canUpload,
     onupload,
+    canEdit,
+    onedit,
+    canDelete,
+    ondelete,
   }: {
     items: T[];
     more: boolean;
@@ -48,7 +57,11 @@
     oncancel: (id: number) => void;
     onretry: (id: number) => void;
     canUpload: boolean;
-    onupload: (files: File[]) => void;
+    onupload: (files: File[], details: FileDetails[]) => void;
+    canEdit: (item: T) => boolean;
+    onedit: (item: T, details: FileDetails) => Promise<unknown>;
+    canDelete: (item: T) => boolean;
+    ondelete: (item: T, event: MouseEvent) => void;
   } = $props();
 
   const text = (key: string) => getLocalisedText(undefined, "library", key) as string;
@@ -68,10 +81,49 @@
   let reading = $state<{ item: T; source: string; language: string; html: string | null } | null>(null);
   let chooser: HTMLInputElement | undefined = $state();
 
+  let staged = $state<{ id: number; file: File; details: FileDetails }[]>([]);
+  let editing = $state<{ item: T; details: FileDetails; original: FileDetails } | null>(null);
+  let saving = $state(false);
+  let next = 0;
+
+  export const stage = (picked: File[]) => (staged = [...staged, ...picked.map((file) => ({ id: ++next, file, details: { name: sanitiseFilename(file.name), tags: [], note: "" } }))]);
+
   const choose = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
-    input.files?.length && onupload([...input.files]);
+    input.files?.length && stage([...input.files]);
     input.value = "";
+  };
+
+  const send = () => (onupload(staged.map((entry) => entry.file), staged.map((entry) => entry.details)), (staged = []));
+  const unstage = (id: number) => (staged = staged.filter((entry) => entry.id !== id));
+
+  const actions = (event: MouseEvent, item: T) => {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    openEntityMenu(
+      [
+        ...(canEdit(item) ? [{ id: "file-details", label: text("details_title"), icon: MENU_ICONS.edit, run: () => edit(item) }] : []),
+        { id: "file-save", label: text("download").replace("{name}", nameOf(item)), icon: MENU_ICONS.save, run: () => save(item) },
+        ...(canDelete(item) ? [{ id: "file-delete", label: text("delete"), icon: MENU_ICONS.delete, danger: true, separated: true, run: () => ondelete(item, event) }] : []),
+      ],
+      box.right,
+      box.bottom + 4,
+      "end",
+    );
+  };
+
+  export const edit = (item: T) => {
+    const details = detailsOf(item.content);
+    editing = { item, details: { ...details, tags: [...details.tags] }, original: details };
+  };
+
+  const saveEdit = () => {
+    const current = editing;
+    if (!current || saving) return;
+    if (sameDetails(current.details, current.original)) return void (editing = null);
+    saving = true;
+    onedit(current.item, current.details)
+      .then(() => (editing = null))
+      .finally(() => (saving = false));
   };
 
   const nameOf = ({ content }: { content: Record<string, any> }) => sanitiseFilename(content.filename ?? content.body);
@@ -90,7 +142,7 @@
   const needle = $derived(query.trim().toLocaleLowerCase());
   const shown = $derived(
     files
-      .filter((item) => (kind === "all" || MSGTYPES[item.content.msgtype] === kind) && (!needle || nameOf(item).toLocaleLowerCase().includes(needle) || senderOf(item.sender).name.toLocaleLowerCase().includes(needle)))
+      .filter((item) => (kind === "all" || MSGTYPES[item.content.msgtype] === kind) && (!needle || [nameOf(item), senderOf(item.sender).name, ...detailsOf(item.content).tags.map((tag) => `#${tag}`), detailsOf(item.content).note].some((field) => field.toLocaleLowerCase().includes(needle.startsWith("#") ? needle : needle.replace(/^#/, "")))))
       .toSorted((a, b) => (ascending ? 1 : -1) * ORDER[sort](a, b)),
   );
 
@@ -116,6 +168,13 @@
   const save = (item: T) => void downloadMedia(sourceOf(item), nameOf(item)).catch(() => undefined);
 </script>
 
+{#if editing}
+  <ConfirmDialog title={text("details_title")} cancelLabel={text("cancel_edit")} tone="primary" busy={saving} onclose={() => (editing = null)}>
+    <FileDetailsForm bind:details={editing.details} />
+    {#snippet actions()}<Button variant="primary" loading={saving} disabled={!editing?.details.name.trim()} onclick={saveEdit}>{text("details_save")}</Button>{/snippet}
+  </ConfirmDialog>
+{/if}
+
 {#if reading}
   <CodeViewer source={reading.source} language={reading.language} html={reading.html} onclose={() => (reading = null)} ondownload={() => reading && save(reading.item)} />
 {/if}
@@ -123,7 +182,7 @@
 {#snippet badge(type: Kind, label: string)}
   <span class="badge row centre" style:--hue={hueOf(label || type)}>
     <Icon d={type === "videos" ? MENU_ICONS.play : type === "audio" ? MENU_ICONS.volume : MENU_ICONS.article} size={18} />
-    {#if label}<span class="ext">{label}</span>{/if}
+    {#if label}<span class="ext" class:long={label.length > 4}>{label}</span>{/if}
   </span>
 {/snippet}
 
@@ -144,6 +203,32 @@
       <div class="kinds row">
         <SortPill options={KINDS} bind:sort={kind} floating={false} scrolling label={text("kind")} labelOf={text} />
       </div>
+
+      {#if staged.length}
+        <section class="staging col" transition:haze={{ blur: 6, scale: 0.98, duration: 280 }}>
+          <header class="staging-head row-nw align-centre gap-sm">
+            <span class="col min-0 flex-max">
+              <span class="bold strong row-nw align-centre gap-xs">{text("ready")}<span class="count xs bold">{staged.length}</span></span>
+              <span class="xs faint truncate">{text("ready_hint")}</span>
+            </span>
+          </header>
+          <ul class="staged-list col">
+            {#each staged as entry (entry.id)}
+              {@const type = entry.file.type.startsWith("video/") ? "videos" : entry.file.type.startsWith("audio/") ? "audio" : entry.file.type.startsWith("image/") ? "images" : "files"}
+              {@const ext = (/\.([a-z0-9]{1,10})$/i.exec(entry.file.name)?.[1] ?? "").toUpperCase()}
+              <li class="staged row-nw" animate:flip={{ duration: fluid(320) }} in:haze={{ blur: 6, scale: 0.98 }} out:haze={{ blur: 6, scale: 0.98 }}>
+                {@render badge(type, ext)}
+                <FileDetailsForm bind:details={entry.details} meta={[formatBytes(entry.file.size), ext].filter(Boolean).join(" · ")} />
+                <button type="button" class="unstage ghost press row centre" aria-label={text("unstage")} use:tooltip={text("unstage")} onclick={() => unstage(entry.id)}><Icon d={MENU_ICONS.close} size={16} /></button>
+              </li>
+            {/each}
+          </ul>
+          <footer class="staging-actions row-nw align-centre gap-sm">
+            <Button variant="quiet" onclick={() => (staged = [])}>{text("cancel_all")}</Button>
+            <Button variant="primary" onclick={send}><span class="row-nw align-centre gap-xs"><Icon d={MENU_ICONS.upload} size={16} />{text("upload_action")}</span></Button>
+          </footer>
+        </section>
+      {/if}
 
       {#if uploading.length}
         <ul class="files col">
@@ -193,6 +278,12 @@
                 {/if}
                 <span class="col min-0 flex-max gap-xs">
                   <span class="name sm bold truncate">{nameOf(item)}</span>
+                  {#if detailsOf(item.content).note}<span class="note xs muted truncate">{detailsOf(item.content).note}</span>{/if}
+                  {#if detailsOf(item.content).tags.length}
+                    <span class="chips row-nw gap-xs min-0">
+                      {#each detailsOf(item.content).tags as tag (tag)}<button type="button" class="tag xs bold ghost press" onclick={(event) => (event.stopPropagation(), (query = `#${tag}`))}>#{tag}</button>{/each}
+                    </span>
+                  {/if}
                   <span class="meta row-nw align-centre gap-sm xs faint min-0">
                     {#if sizeOf(item)}<span class="flex-none">{formatBytes(sizeOf(item))}</span><span>·</span>{/if}
                     <button type="button" class="who truncate ghost" use:profile={{ userId: item.sender }}>{sender.name}</button>
@@ -200,9 +291,24 @@
                     <span class="flex-none">{whenLabel(item.ts, $plainDates, $clock)}</span>
                   </span>
                 </span>
+                <span class="tools row-nw align-centre">
+                {#if canEdit(item)}
+                  <button type="button" class="save ghost press row centre" aria-label={text("details_title")} use:tooltip={text("details_title")} onclick={(event) => (event.stopPropagation(), edit(item))}>
+                    <Icon d={MENU_ICONS.edit} size={18} />
+                  </button>
+                {/if}
                 <button type="button" class="save ghost press row centre" aria-label={text("download").replace("{name}", nameOf(item))} use:tooltip={text("download").replace("{name}", nameOf(item))} onclick={(event) => (event.stopPropagation(), save(item))}>
                   <Icon d={MENU_ICONS.save} size={18} />
                 </button>
+                <button type="button" class="save more-tool ghost press row centre" aria-label={text("actions")} aria-haspopup="menu" onclick={(event) => (event.stopPropagation(), actions(event, item))}>
+                  <Icon d={ROOM_ICONS.more} size={18} />
+                </button>
+                {#if canDelete(item)}
+                  <button type="button" class="save danger-tool ghost press row centre" aria-label={text("delete")} use:tooltip={text("delete")} onclick={(event) => (event.stopPropagation(), ondelete(item, event))}>
+                    <Icon d={MENU_ICONS.delete} size={18} />
+                  </button>
+                {/if}
+                </span>
               </div>
             </li>
           {/each}
@@ -225,6 +331,92 @@
 </div>
 
 <style>
+  .staging {
+    gap: var(--azure-spacing-lg);
+    padding: var(--azure-spacing-lg);
+    border-radius: var(--azure-radius-lg);
+    background-color: var(--colours-surface);
+  }
+
+  .staging-head {
+    flex-wrap: wrap;
+    row-gap: var(--azure-spacing-sm);
+  }
+
+  .staging-actions {
+    justify-content: flex-end;
+  }
+
+  .count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--azure-radius-pill);
+    display: inline-grid;
+    place-items: center;
+    color: var(--colours-accent);
+    background-color: var(--colours-accent-faint);
+  }
+
+  .staged-list {
+    gap: var(--azure-spacing-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .staged {
+    position: relative;
+    align-items: flex-start;
+    gap: var(--azure-spacing-md);
+    padding: var(--azure-spacing-md);
+    border-radius: var(--azure-radius-lg);
+    background-color: var(--colours-background);
+  }
+
+  .staged :global(.details) {
+    flex: 1;
+    padding-top: 2px;
+  }
+
+  .unstage {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--colours-text-muted);
+    transition:
+      color 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      background-color 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .unstage:hover {
+    color: var(--colours-text-strong);
+    background-color: var(--colours-surface-hover);
+  }
+
+  .note {
+    max-width: 100%;
+  }
+
+  .chips {
+    overflow: hidden;
+  }
+
+  .tag {
+    flex: none;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: var(--azure-radius-pill);
+    color: var(--colours-accent);
+    background-color: var(--colours-accent-faint);
+    transition: background-color 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .tag:hover {
+    background-color: color-mix(in oklab, var(--colours-accent) 28%, transparent);
+  }
+
   .library {
     position: relative;
     display: grid;
@@ -347,6 +539,11 @@
     letter-spacing: 0.04em;
   }
 
+  .ext.long {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+
   .badge:has(.ext) :global(svg) {
     translate: 0 -5px;
   }
@@ -371,10 +568,24 @@
     flex: none;
   }
 
+  .more-tool {
+    display: none;
+  }
+
+  .tools {
+    flex: none;
+    gap: 2px;
+    margin-right: -6px;
+  }
+
+  .tools .save.danger-tool:hover {
+    color: var(--colours-danger);
+  }
+
   .save {
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     border-radius: var(--azure-radius-pill);
     color: var(--colours-text-muted);
     opacity: 0;
@@ -448,6 +659,22 @@
 
   @media (pointer: coarse) {
     .save {
+      opacity: 1;
+    }
+  }
+
+  @container (max-width: 480px) {
+    .staging-actions > :global(.button) {
+      flex: 1;
+      justify-content: center;
+    }
+
+    .tools > .save:not(.more-tool) {
+      display: none;
+    }
+
+    .tools > .more-tool {
+      display: grid;
       opacity: 1;
     }
   }
