@@ -1,5 +1,9 @@
 const DISMISS_FALLBACK = 600;
 
+const release = () => document.querySelectorAll(".closing").forEach((layer) => layer.getAnimations({ subtree: true }).forEach((animation) => animation.cancel()));
+
+const repaint = () => requestAnimationFrame(() => document.documentElement.animate([{ opacity: 0.999 }, { opacity: 1 }], { duration: 1 }));
+
 export const dismissible = (finish: () => void) => {
   let closing = $state(false);
   let settled = true;
@@ -9,8 +13,10 @@ export const dismissible = (finish: () => void) => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
+    release();
     finish();
     closing = false;
+    repaint();
   };
 
   $effect(() => () => {
