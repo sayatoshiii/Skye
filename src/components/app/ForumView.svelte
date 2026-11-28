@@ -257,6 +257,7 @@
     position: relative;
     display: grid;
     min-height: 0;
+    container-type: inline-size;
   }
 
   .list,
@@ -576,5 +577,30 @@
   .sentinel {
     display: block;
     height: 1px;
+  }
+
+  @container (max-width: 520px) {
+    .toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .compose {
+      flex: none;
+    }
+
+    .toolbar :global(:is(.sorter, .modes)) {
+      flex: 1;
+    }
+
+    .meta {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+
+    .thumb {
+      width: 64px;
+      height: 64px;
+    }
   }
 </style>
