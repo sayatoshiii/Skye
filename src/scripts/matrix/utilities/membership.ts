@@ -138,3 +138,16 @@ export const addDirectRoom = async (session: Session, userId: string, roomId: st
   if (list.includes(roomId)) return;
   await sessionRequest(session, { endpoint, method: "PUT", body: { ...current, [userId]: [...list, roomId] } });
 };
+
+const names = new Map<string, Promise<string | undefined>>();
+
+export const roomNameOf = (session: Session, link: RoomLink) =>
+  names.get(link.target) ??
+  names
+    .set(
+      link.target,
+      resolveLink(session, link)
+        .then(({ preview }) => preview?.name ?? preview?.alias)
+        .catch(() => (names.delete(link.target), undefined)),
+    )
+    .get(link.target)!;

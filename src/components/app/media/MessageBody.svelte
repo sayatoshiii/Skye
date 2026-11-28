@@ -10,7 +10,9 @@
   import { getLocalisedText } from "../../../scripts/accessibility/language/translation";
   import EmojiInfo from "../../ui/EmojiInfo.svelte";
   import CodeViewer from "./CodeViewer.svelte";
-  import { rooms } from "../../../scripts/stores/matrix";
+  import { rooms, session } from "../../../scripts/stores/matrix";
+  import { roomNameOf } from "../../../scripts/matrix/utilities/membership";
+  import { parseRoomLink } from "../../../scripts/matrix/utilities/links";
 
   let {
     content,
@@ -108,6 +110,23 @@
     column.innerHTML = "<span></span>".repeat(lines);
     return column;
   };
+
+  $effect(() => {
+    rendered;
+    const active = $session;
+    if (!root || !active) return;
+    let live = true;
+    root.querySelectorAll<HTMLAnchorElement>("a.mention.room[data-pending]").forEach((anchor) => {
+      const link = parseRoomLink(anchor.href);
+      link &&
+        void roomNameOf(active, link).then((name) => {
+          if (!live || !name) return;
+          anchor.textContent = `#${name}`;
+          delete anchor.dataset.pending;
+        });
+    });
+    return () => (live = false);
+  });
 
   $effect(() => {
     rendered;

@@ -166,7 +166,9 @@ const decorate = (root: DocumentFragment | HTMLElement, options: RenderOptions) 
       anchor.dataset.roomId = roomId;
       anchor.removeAttribute("target");
       const target = options.resolveRoom?.(roomId);
-      const label = target?.name ?? anchor.textContent?.replace(/^#/, "") ?? roomId;
+      const written = anchor.textContent?.replace(/^#/, "").trim();
+      const label = target?.name ?? (written && !written.includes("matrix.to/") ? written : roomId.startsWith("#") ? roomId.slice(1, roomId.indexOf(":") >>> 0) : "…");
+      target || (anchor.dataset.pending = "");
       const icon = Object.assign(document.createElement("img"), { alt: "", className: "mention-icon" });
       target?.avatar && (icon.dataset.avatarMxc = target.avatar);
       anchor.replaceChildren(...(target?.avatar ? [icon, label] : [`#${label}`]));
