@@ -118,7 +118,7 @@
     import("../../../scripts/misc/highlight").then(({ highlightCode }) => {
       blocks.forEach(async (code) => {
         const pre = code.parentElement!;
-        if (pre.querySelector(":scope > .code-head")) return;
+        if (pre.tagName !== "PRE" || pre.querySelector(":scope > .code-head")) return;
         const head = document.createElement("div");
         head.className = "code-head";
         const label = document.createElement("span");
