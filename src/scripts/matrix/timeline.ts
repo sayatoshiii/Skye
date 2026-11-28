@@ -469,16 +469,23 @@ export const createTimeline = ({
 
   const hasEvent = (eventId: EventId) => !!findEvent(eventId);
 
-  const fetchRelations = async (eventId: EventId, relType = "m.reference", limit = 200) => {
-    const response = await matrixRequest<{ chunk: MatrixEvent[] }>({
+  const withEdit = async (event: TimelineEvent) => {
+    const edit = event.unsigned?.["m.relations"]?.["m.replace"];
+    edit?.event_id && edit.type && applyEdit(event, await decryptOne({ ...edit, room_id: edit.room_id ?? roomId }));
+    return event;
+  };
+
+  const fetchRelations = async (eventId: EventId, relType = "m.reference", limit = 200, from?: string): Promise<TimelineEvent[]> => {
+    const response = await matrixRequest<{ chunk: MatrixEvent[]; next_batch?: string }>({
       base: baseURL.MATRIX_V1(session.homeserver),
       accessToken: session.accessToken,
       endpoint: `${roomPath}/relations/${encodeURIComponent(eventId)}/${encodeURIComponent(relType)}`,
       method: "GET",
-      query: { limit },
+      query: { limit, ...(from ? { from } : {}) },
     });
+    const page = await Promise.all(response.chunk.map((raw) => decrypt({ ...raw, room_id: raw.room_id ?? roomId }).then(withEdit).then(settle)));
 
-    return await Promise.all(response.chunk.map((raw) => decrypt({ ...raw, room_id: raw.room_id ?? roomId })));
+    return response.next_batch && response.next_batch !== from ? [...page, ...(await fetchRelations(eventId, relType, limit, response.next_batch))] : page;
   };
 
   const fetchThread = async (rootId: EventId, list: TimelineEvent[], from?: string | null, limit = pageSize) => {

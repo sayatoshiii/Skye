@@ -57,6 +57,8 @@
     shared: MENU_ICONS.image,
     showcase: MENU_ICONS.star,
     discussion: MENU_ICONS.thread,
+    community: MENU_ICONS.reactions,
+    organised: MENU_ICONS.pin,
   };
 
   const preset = $derived(presetOf(kind, access));

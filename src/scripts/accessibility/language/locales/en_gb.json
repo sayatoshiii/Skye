@@ -1271,12 +1271,13 @@
       "since": "Since {date}",
       "gifs_title": "Allow GIFs",
       "gifs_hint": "Show the GIF button so people can post GIFs here.",
-      "layout_hint": "Gallery shows photos and videos as a grid, Forum shows titled posts with their own replies, Library lists shared files. Only Skye shows these layouts.",
+      "layout_hint": "Gallery shows photos and videos as a grid, Forum shows titled posts with their own replies, Library lists shared files, Calendar shows events. Only Skye shows these layouts.",
       "layout": {
         "chat": "Chat",
         "gallery": "Gallery",
         "forum": "Forum",
-        "library": "Library"
+        "library": "Library",
+        "calendar": "Calendar"
       },
       "parts": {
         "name": "Name",
@@ -1370,6 +1371,60 @@
       "no_match": "Nothing matches “{query}”",
       "show_chat": "Show chat",
       "show_library": "Show library"
+    },
+    "calendar": {
+      "calendar": "Calendar",
+      "view": "View",
+      "month": "Month",
+      "week": "Week",
+      "year": "Year",
+      "past": "Past",
+      "history": "Past events",
+      "past_empty_title": "No past events",
+      "past_empty_body": "Events that have already happened will show up here.",
+      "upcoming": "Upcoming",
+      "today": "Today",
+      "previous": "Previous",
+      "next": "Next",
+      "new": "New event",
+      "more": "{count} more",
+      "nothing": "Nothing planned",
+      "untitled": "Untitled event",
+      "all_day": "All day",
+      "title": "Event name",
+      "starts": "Starts",
+      "ends": "Ends",
+      "start_time": "Start time",
+      "end_time": "End time",
+      "repeat": "Repeat",
+      "repeat_none": "Never",
+      "repeat_daily": "Daily",
+      "repeat_weekly": "Weekly",
+      "repeat_monthly": "Monthly",
+      "repeat_yearly": "Yearly",
+      "location": "Add location",
+      "description": "Add details",
+      "create": "Create event",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "edit": "Edit event",
+      "delete": "Delete",
+      "hosted_by": "Hosted by {name}",
+      "rsvp": "Are you going?",
+      "going": "Going",
+      "maybe": "Maybe",
+      "declined": "Can't go",
+      "empty_title": "Nothing coming up",
+      "empty_body": "Events added here show up for everyone in the room.",
+      "show_chat": "Show chat",
+      "show_calendar": "Show calendar",
+      "fallback": "📅 {title} · {when}",
+      "new_on": "New event on {day}",
+      "view_day": "View day",
+      "go_today": "Go to today",
+      "open": "Open event",
+      "copy_title": "Copy event name"
     },
     "poll": {
       "votes": "{count} votes",
@@ -2073,6 +2128,14 @@
         "shared": {
           "name": "Shared",
           "hint": "Everyone can post and react"
+        },
+        "community": {
+          "name": "Community",
+          "hint": "Everyone can add events and RSVP"
+        },
+        "organised": {
+          "name": "Organised",
+          "hint": "Moderators add events, everyone RSVPs"
         },
         "showcase": {
           "name": "Showcase",

@@ -22,7 +22,7 @@
   import { canPin, canRedact, canSendEvent, getPowerLevel, getPredecessor, getTombstone } from "../../scripts/matrix/rooms";
   import { joinRoom } from "../../scripts/matrix/utilities/hierarchy";
   import { serverNameFromUserId } from "../../scripts/matrix/discovery";
-  import type { TimelineEvent } from "../../scripts/matrix/types";
+  import type { EventId, RoomId, TimelineEvent } from "../../scripts/matrix/types";
   import { formatBytes, getUploadLimit, isInline, prepareAttachment, sanitiseFilename, typeOf, uploadAttachment, type PreparedAttachment } from "../../scripts/matrix/utilities/attachments";
   import { seedMedia } from "../../scripts/matrix/utilities/media";
   import { downloadMedia } from "../../scripts/matrix/utilities/download";
@@ -63,6 +63,8 @@
     sendPost,
     sendRoomMessage,
     sendRoomEvent,
+    fetchRelations,
+    isRedacted,
     rooms,
     session,
     waitForRoom,
@@ -96,6 +98,9 @@
   import GalleryView from "./GalleryView.svelte";
   import ForumView, { type PostDraft } from "./ForumView.svelte";
   import LibraryView from "./LibraryView.svelte";
+  import CalendarView, { type Rsvp, type RsvpState } from "./CalendarView.svelte";
+  import { CALENDAR_CREATE, CALENDAR_EVENTS, CALENDARS_STATE, calendarContent, collect, isSkyeEvent, SKYE_EVENT, skyeContent, skyeEvent, toRfc, type CalendarEntry, type Draft } from "../../scripts/misc/calendar";
+  import { sendState } from "../../scripts/matrix/utilities/state";
   import Icon from "../ui/Icon.svelte";
   import { placeCall, leaveCall } from "../../scripts/stores/calls";
   import { joinable, voice, voicePrefs } from "../../scripts/stores/voice";
@@ -927,7 +932,8 @@
   const grid = $derived(gallery && !talking);
   const board = $derived(forum && !talking);
   const shelf = $derived(layout === "library" && !talking);
-  const special = $derived(grid || board || shelf);
+  const planner = $derived(layout === "calendar" && !talking);
+  const special = $derived(grid || board || shelf || planner);
 
   const showUnread = $derived(!special && !!firstUnread && !dividerSeen && (firstUnread.after ? !!dividerTarget : true) && !(firstUnread.after && dividerMessageId === null && !timelineMessages.length));
 
@@ -1769,6 +1775,88 @@
     drafting = [draft, ...drafting];
     void uploadPost(draft);
   };
+  const RSVP_KEYS: Record<Rsvp, string> = { going: "✅", maybe: "🤔", declined: "❌" };
+  const RSVP_OF = Object.fromEntries(Object.entries(RSVP_KEYS).map(([choice, key]) => [key, choice as Rsvp]));
+  const commetCalendar = $derived($currentRoom?.roomType === "chat.commet.calendar" || !!$currentRoom?.state[CALENDARS_STATE]?.[""]);
+  const calendarRoot = $derived((commetCalendar ? $currentRoom?.state[CALENDARS_STATE]?.[""]?.content?.calendars?.[0] : $currentRoom?.state["m.room.create"]?.[""]?.event_id) as string | undefined);
+  let calendarFetched = $state<TimelineEvent[]>([]);
+  let calendarLoading = $state(false);
+  let rsvpFetched = $state<Record<string, TimelineEvent[]>>({});
+
+  $effect(() => {
+    const roomId = $currentRoom?.roomId;
+    const root = calendarRoot;
+    calendarFetched = [];
+    rsvpFetched = {};
+    if (layout !== "calendar" || !roomId || !root) return;
+    let live = true;
+    calendarLoading = true;
+    fetchRelations(root as EventId, "m.reference", roomId as RoomId)
+      .then((events) => live && (calendarFetched = events))
+      .catch(() => undefined)
+      .finally(() => live && (calendarLoading = false));
+    return () => (live = false);
+  });
+
+  const calendarEntries = $derived.by(() => {
+    const merged = new Map(calendarFetched.map((event) => [event.event_id, event]));
+    $visibleTimeline.filter((event) => isSkyeEvent(event) || event.type === CALENDAR_EVENTS).forEach((event) => merged.set(event.event_id, event));
+    return collect([...merged.values()], (eventId) => isRedacted(eventId as EventId));
+  });
+
+  const rsvpEvents = (eventId: string) => {
+    const merged = new Map((rsvpFetched[eventId] ?? []).map((event) => [event.event_id, event]));
+    $visibleTimeline.filter((event) => event.type === "m.reaction" && event.content["m.relates_to"]?.event_id === eventId).forEach((event) => merged.set(event.event_id, event));
+    return [...merged.values()]
+      .filter((event) => !event.redacted && event.localStatus !== "failed" && !isRedacted(event.event_id) && RSVP_OF[event.content["m.relates_to"]?.key])
+      .toSorted((a, b) => a.origin_server_ts - b.origin_server_ts);
+  };
+
+  const rsvpOf = (entry: CalendarEntry): RsvpState => {
+    const latest = new Map(rsvpEvents(entry.eventId).map((event) => [event.sender, RSVP_OF[event.content["m.relates_to"].key]]));
+    const pick = (choice: Rsvp) => [...latest].filter(([, value]) => value === choice).map(([userId]) => userId);
+    return { going: pick("going"), maybe: pick("maybe"), declined: pick("declined"), own: ownUserId ? latest.get(ownUserId) : undefined };
+  };
+
+  const loadRsvp = (eventId: string) =>
+    eventId.startsWith("~") || rsvpFetched[eventId] || fetchRelations(eventId as EventId, "m.annotation").then((events) => (rsvpFetched = { ...rsvpFetched, [eventId]: events })).catch(() => undefined);
+
+  const answerRsvp = (entry: CalendarEntry, choice: Rsvp) => {
+    const own = rsvpEvents(entry.eventId).filter((event) => event.sender === ownUserId);
+    const current = own.at(-1) && RSVP_OF[own.at(-1)!.content["m.relates_to"].key];
+    own.forEach((event) => void redactMessage(event.event_id).catch(() => undefined));
+    current !== choice && void sendReaction(entry.eventId as EventId, RSVP_KEYS[choice]).catch(() => undefined);
+  };
+
+  const eventWhen = (draft: Draft) =>
+    new Intl.DateTimeFormat(undefined, draft.allDay ? { dateStyle: "full" } : { dateStyle: "full", timeStyle: "short" }).format(draft.start);
+
+  const ensureCommetRoot = async () => {
+    if (calendarRoot) return calendarRoot;
+    const id = await sendRoomEvent(CALENDAR_CREATE, {});
+    if (!$session || !room) throw new Error("calendar");
+    await sendState($session, room.id, CALENDARS_STATE, { calendars: [id] });
+    return id;
+  };
+
+  const saveCalendarEvent = async (draft: Draft, entry?: CalendarEntry) => {
+    const body = text("calendar", "fallback").replace("{title}", draft.title.trim()).replace("{when}", eventWhen(draft));
+    if (commetCalendar) {
+      const root = await ensureCommetRoot();
+      await sendRoomEvent(CALENDAR_EVENTS, calendarContent(root, toRfc({ ...draft, uid: entry?.uid }, entry?.raw)));
+      return entry && redactMessage(entry.eventId as EventId).catch(() => undefined);
+    }
+    if (!entry) return sendRoomEvent("m.room.message", skyeContent(calendarRoot!, draft, body));
+    const next = { msgtype: SKYE_EVENT, body, [SKYE_EVENT]: skyeEvent(draft) };
+    calendarFetched = calendarFetched.map((event) => (event.event_id === entry.eventId ? { ...event, content: { ...event.content, ...next } } : event));
+    return sendRoomEvent("m.room.message", { ...next, body: `* ${body}`, "m.new_content": next, "m.relates_to": { rel_type: "m.replace", event_id: entry.eventId } });
+  };
+
+  const deleteCalendarEvent = (entry: CalendarEntry) => {
+    calendarFetched = calendarFetched.filter((event) => event.event_id !== entry.eventId);
+    void redactMessage(entry.eventId as EventId).catch(() => undefined);
+  };
+
   const focusPost = (id: string) => (grid ? galleryView?.open(id) : forumView?.show(id));
   const shownRoomId = $derived($currentRoom?.roomId);
   $effect(() => void (shownRoomId, (talking = false)));
@@ -1912,7 +2000,8 @@
         {#if pinnedIds.length}<span class="pin-count xs bold" aria-hidden="true">{pinnedIds.length > 99 ? "99+" : pinnedIds.length}</span>{/if}
       </button>
     {/if}
-    {#if room && !grid && !board && !shelf}
+    {#if room && VIEW_ICONS[layout] && talking}{@render viewToggle()}{/if}
+    {#if room && !grid && !board && !shelf && !planner}
       <button
         class="icon ghost press"
         class:folded={folded.has("threads")}
@@ -1999,6 +2088,12 @@
       {#snippet reactions(message)}{#if canReact(message)}{@render reactionRow(message)}{/if}{/snippet}
       {#snippet replies(message)}{@render threadReplies(message, true)}{/snippet}
     </ForumView>
+    </div>
+    {:else if planner}
+    <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
+    <CalendarView entries={calendarEntries} loading={calendarLoading} canPost={canPost && (!!calendarRoot || commetCalendar)} senderOf={getSender} canEdit={(entry) => entry.sender === ownUserId && !entry.remote} {rsvpOf} onrsvp={answerRsvp} onopen={(entry) => loadRsvp(entry.eventId)} onsave={saveCalendarEvent} ondelete={deleteCalendarEvent}>
+      {#snippet replies(entry)}{#if !entry.pending}{@render threadReplies({ eventId: entry.eventId } as Message, true)}{/if}{/snippet}
+    </CalendarView>
     </div>
     {:else if shelf}
     <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
@@ -2321,7 +2416,7 @@
         </span>
         <button type="button" class="upgrade-button press sm bold" disabled={upgrading} onclick={() => openReplacement(target)}>{text("chat", upgrading ? "joining_replacement" : replacementJoined ? "open_replacement" : "join_replacement")}</button>
       </div>
-    {:else if !board && !shelf}
+    {:else if !board && !shelf && !planner}
     <Composer
       floating={grid}
       media={grid}

@@ -1,18 +1,20 @@
 import { CALL_ROOM_TYPES, KEYS_TYPE, RTC_MEMBER_TYPE } from "../matrix/utilities/rtc";
 import { CALL_MEMBER } from "../matrix/utilities/content";
 import type { PowerLevels } from "../matrix/types";
+import { CALENDAR_TYPES } from "../misc/calendar";
 
 export const GALLERY_TYPES = ["chat.skye.gallery", "chat.commet.photo_album"];
 export const FORUM_TYPES = ["chat.skye.forum"];
 export const LIBRARY_TYPES = ["chat.skye.library"];
 export const VIEW_EVENT = "chat.skye.view";
 
-export type RoomView = "chat" | "gallery" | "forum" | "library";
+export type RoomView = "chat" | "gallery" | "forum" | "library" | "calendar";
 
 const VIEW_TYPES: [RoomView, string[]][] = [
   ["gallery", GALLERY_TYPES],
   ["forum", FORUM_TYPES],
   ["library", LIBRARY_TYPES],
+  ["calendar", CALENDAR_TYPES],
 ];
 
 export const gifsOf = (room: { state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined) => room?.state[VIEW_EVENT]?.[""]?.content?.gifs !== false;
@@ -87,7 +89,16 @@ export const ROOM_KINDS: RoomKind[] = [
       { id: "showcase", deny: ["send"] },
     ],
   },
-  { id: "calendar", type: "chat.skye.calendar", ready: false, access: MESSAGING, presets: [] },
+  {
+    id: "calendar",
+    type: CALENDAR_TYPES[0],
+    ready: true,
+    access: MESSAGING,
+    presets: [
+      { id: "community", deny: [] },
+      { id: "organised", deny: ["send"] },
+    ],
+  },
   { id: "wiki", type: "chat.skye.wiki", ready: false, access: MESSAGING, presets: [] },
   { id: "board", type: "chat.skye.board", ready: false, access: MESSAGING, presets: [] },
 ];
@@ -95,7 +106,7 @@ export const ROOM_KINDS: RoomKind[] = [
 export const ROOM_KINDS_FOLDED = 5;
 
 export const kindOfType = (type: string | undefined) =>
-  ROOM_KINDS.find((kind) => (kind.type ? kind.type === type || (kind.id === "voice" && CALL_ROOM_TYPES.includes(type ?? "")) || (kind.id === "gallery" && GALLERY_TYPES.includes(type ?? "")) : !type)) ?? ROOM_KINDS[0];
+  ROOM_KINDS.find((kind) => (kind.type ? kind.type === type || (kind.id === "voice" && CALL_ROOM_TYPES.includes(type ?? "")) || (kind.id === "gallery" && GALLERY_TYPES.includes(type ?? "")) || (kind.id === "calendar" && CALENDAR_TYPES.includes(type ?? "")) : !type)) ?? ROOM_KINDS[0];
 
 export const accessOf = (kind: RoomKind, preset: RoomPreset) =>
   Object.fromEntries(kind.access.map((key) => [key, !preset.deny.includes(key)])) as Record<RoomAccess, boolean>;
