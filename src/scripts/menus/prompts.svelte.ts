@@ -3,7 +3,7 @@ import { leaveRoom } from "../matrix/utilities/membership";
 import { session } from "../stores/matrix";
 import { navigateAwayFrom } from "../stores/navigation.svelte";
 
-export type PromptKind = "leave" | "delete" | "leave-space" | "sync-roles" | "unsync-roles";
+export type PromptKind = "create-subspace" | "leave" | "delete" | "leave-space" | "sync-roles" | "unsync-roles";
 
 export const prompt = $state<{ current: { kind: PromptKind; id: string } | null; busy: boolean }>({ current: null, busy: false });
 

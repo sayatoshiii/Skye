@@ -2,7 +2,7 @@
   import { getLocalisedText } from "../../scripts/accessibility/language/translation";
   import { closeRoom, type ClosureStep } from "../../scripts/matrix/utilities/creation";
   import { describeMembershipError, forgetRoom, leaveRoom, type MembershipError } from "../../scripts/matrix/utilities/membership";
-  import { MENU_ICONS } from "../../scripts/misc/icons";
+  import { MENU_ICONS, ROOM_ICONS } from "../../scripts/misc/icons";
   import { closureOf } from "../../scripts/menus/room";
   import { announceSync, disableSync, enableSync, hasBackup } from "../../scripts/matrix/utilities/rolesync";
   import { prompt } from "../../scripts/menus/prompts.svelte";
@@ -14,6 +14,8 @@
   import { SETTINGS_ICONS } from "../settings/icons";
   import Button from "../ui/Button.svelte";
   import ConfirmDialog from "../ui/ConfirmDialog.svelte";
+  import { createSubspace } from "../../scripts/matrix/utilities/creation";
+  import type { RoomId } from "../../scripts/matrix/types";
   import Icon from "../ui/Icon.svelte";
 
   const text = (...path: string[]) => getLocalisedText(undefined, ...path) as string;
@@ -46,6 +48,8 @@
   ];
 
   let dialog: ConfirmDialog | undefined = $state();
+
+  const focusOnMount = (node: HTMLInputElement) => void requestAnimationFrame(() => node.focus());
   let busy = $state(false);
   let step = $state<ClosureStep | null>(null);
   let error = $state<MembershipError | null>(null);
@@ -61,7 +65,25 @@
   const nested = $derived(tree ? joinedRoomsOf(tree) : []);
   const stuck = $derived(current?.kind === "delete" ? closureOf(current.id).stuck : 0);
 
-  const reset = () => ((prompt.current = null), (busy = false), (step = null), (error = null), (failed = false), (forget = false), (progress = null), (missed = 0));
+  let subspaceName = $state("");
+
+  const addSubspace = async (spaceId: string) => {
+    const title = subspaceName.trim();
+    if (!$session || busy || !title) return;
+    busy = true;
+    failed = false;
+    try {
+      await createSubspace($session, spaceId as RoomId, title);
+      subspaceName = "";
+      dialog?.dismiss();
+    } catch {
+      failed = true;
+    } finally {
+      busy = false;
+    }
+  };
+
+  const reset = () => ((prompt.current = null), (subspaceName = ""), (busy = false), (step = null), (error = null), (failed = false), (forget = false), (progress = null), (missed = 0));
 
   const leave = async (roomId: string) => {
     if (!$session || busy) return;
@@ -176,7 +198,19 @@
   </div>
 {/snippet}
 
-{#if current?.kind === "leave"}
+{#if current?.kind === "create-subspace"}
+  {@const spaceId = current.id}
+  <ConfirmDialog bind:this={dialog} title={text("space_menu", "create_subspace")} body={text("space_menu", "subspace_body")} cancelLabel={text("room_menu", "cancel")} tone="primary" {busy} onclose={reset}>
+    <form class="name-field row-nw align-centre gap-sm" onsubmit={(event) => (event.preventDefault(), addSubspace(spaceId))}>
+      <Icon d={ROOM_ICONS.subspace} size={18} />
+      <input type="text" maxlength="80" placeholder={text("space_menu", "subspace_name")} aria-label={text("space_menu", "subspace_name")} bind:value={subspaceName} use:focusOnMount />
+    </form>
+    {#if failed}<p class="problem sm" role="alert">{text("space_menu", "subspace_failed")}</p>{/if}
+    {#snippet actions()}
+      <Button variant="primary" disabled={!subspaceName.trim()} loading={busy} onclick={() => addSubspace(spaceId)}>{text("space_menu", "subspace_create")}</Button>
+    {/snippet}
+  </ConfirmDialog>
+{:else if current?.kind === "leave"}
   {@const roomId = current.id}
   <ConfirmDialog
     bind:this={dialog}
@@ -263,6 +297,32 @@
 {/if}
 
 <style>
+  .name-field {
+    height: 44px;
+    padding: 0 12px;
+    border-radius: var(--azure-radius-md);
+    color: var(--colours-text-muted);
+    background-color: var(--colours-surface);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--colours-outline-hairline) 45%, transparent);
+    transition: box-shadow 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .name-field:focus-within {
+    box-shadow: inset 0 0 0 1px var(--colours-outline-hairline);
+  }
+
+  .name-field input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    font: inherit;
+    font-size: var(--text-md);
+    color: var(--colours-text-strong);
+    background: none;
+  }
+
   :global(.confirm-layer .confirm:has(.closure)) {
     width: min(100%, 860px);
     max-height: calc(100dvh - 2 * var(--azure-spacing-lg));

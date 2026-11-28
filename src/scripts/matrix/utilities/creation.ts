@@ -80,6 +80,9 @@ export const createRoomIn = async (session: Session, { parentId, name, type, pow
   return roomId;
 };
 
+export const createSubspace = (session: Session, parentId: RoomId, name: string) =>
+  createRoomIn(session, { parentId, name, type: "m.space", power: { events_default: 50, state_default: 50 }, hidden: false, encrypted: false, history: "shared" });
+
 export type ClosureStep = "unlist" | "lock" | "remove" | "leave";
 
 export type Closure = { roomId: RoomId; parents: RoomId[]; members: UserId[]; reason: string };

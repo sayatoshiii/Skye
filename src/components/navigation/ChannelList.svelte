@@ -13,10 +13,11 @@
   import { toEntity } from "../../scripts/stores/entities";
   import { dismissNotificationPrompt, enableNotifications, formatCount, notificationPrompt } from "../../scripts/stores/unread";
   import { directMessages, markAsRead, rooms, session, spaces } from "../../scripts/stores/matrix";
-  import { HOME, navigation, openBrowse, openRoom, openRoomCreator, openRoomMenu, openSpaceMenu, openSwitcher, roomCreator, roomMenu } from "../../scripts/stores/navigation.svelte";
+  import { HOME, navigation, spaceGuard, openBrowse, openRoom, openRoomCreator, openRoomMenu, openSpaceMenu, openSwitcher, roomCreator, roomMenu } from "../../scripts/stores/navigation.svelte";
   import { canManageRooms } from "../../scripts/matrix/utilities/power";
   import CreateRoomDialog from "../app/CreateRoomDialog.svelte";
   import { roomActions } from "../../scripts/menus/room";
+  import { spaceActions } from "../../scripts/menus/space";
   import { hiddenRooms } from "../../scripts/stores/hidden";
   import { joinRoom } from "../../scripts/matrix/utilities/hierarchy";
   import { addDirectRoom, leaveRoom } from "../../scripts/matrix/utilities/membership";
@@ -24,7 +25,7 @@
   import { viewOf } from "../../scripts/settings/rooms";
   import { SETTINGS_ICONS } from "../settings/icons";
   import { longpress } from "../../scripts/misc/longpress";
-  import { entityText, menu as entityMenu } from "../../scripts/misc/entitymenu.svelte";
+  import { entityText, menu as entityMenu, openEntityMenu } from "../../scripts/misc/entitymenu.svelte";
   import type { RoomEntity } from "../../scripts/stores/entities";
   import MessageMenu, { type MenuItem } from "../app/MessageMenu.svelte";
   import Avatar from "../ui/Avatar.svelte";
@@ -38,6 +39,11 @@
   import VoiceMembers from "./VoiceMembers.svelte";
   import Skeleton from "../ui/Skeleton.svelte";
   import { synced } from "../../scripts/stores/matrix";
+  import { untrack } from "svelte";
+  import { flip } from "svelte/animate";
+  import UnsavedBar from "../settings/UnsavedBar.svelte";
+  import { sortable } from "../../scripts/misc/sortable";
+  import { layoutOf, moveRoom, sameLayout, saveLayout, type Layout } from "../../scripts/matrix/utilities/arrange";
 
   let { onpick }: { onpick?: () => void } = $props();
 
@@ -157,6 +163,68 @@
 
   const tree = $derived($spaces.find(({ space }) => space.roomId === navigation.spaceId));
 
+  const canArrange = $derived(!!tree && canManageRooms(tree.space, $session?.userId ?? ""));
+  let baseline = $state<Layout | null>(null);
+  let draft = $state<Layout | null>(null);
+  let dragging = $state<string | null>(null);
+  let savingLayout = $state(false);
+  let before: Layout | null = null;
+  let arrangeBar: UnsavedBar | undefined = $state();
+
+  const dirty = $derived(!!baseline && !!draft && !sameLayout(baseline, draft));
+  const clearArrange = () => ((baseline = null), (draft = null));
+
+  const arrangeSpace = $derived(tree?.space.roomId);
+
+  $effect(() => {
+    arrangeSpace;
+    untrack(clearArrange);
+  });
+
+  const sortOptions = $derived({
+    enabled: canArrange,
+    onstart: (id: string) => {
+      if (!draft && tree) (baseline = layoutOf(tree, $rooms)), (draft = $state.snapshot(baseline));
+      before = draft && $state.snapshot(draft);
+      dragging = id;
+    },
+    onpreview: (id: string, group: string, index: number) => draft && (draft = moveRoom(draft, id, group, index)),
+    onend: (committed: boolean) => (!committed && before && (draft = before), (before = null), (dragging = null), dirty || clearArrange()),
+  });
+
+  let settling = $state(0);
+
+  $effect(() => {
+    if (!settling || !tree || !draft) return;
+    if (sameLayout(layoutOf(tree, $rooms), draft)) return void untrack(() => ((settling = 0), clearArrange()));
+    const timer = setTimeout(() => ((settling = 0), clearArrange()), Math.max(0, 8000 - (Date.now() - settling)));
+    return () => clearTimeout(timer);
+  });
+
+  const blankMenu = (event: MouseEvent) => {
+    if (!tree || event.defaultPrevented || (event.target as Element).closest("button, a, input, .room-slot, [data-entity-menu]")) return;
+    event.preventDefault();
+    openEntityMenu(spaceActions(tree.space.roomId, { only: ["create", "subspace", "invite", "browse", "read"] }), event.clientX, event.clientY);
+  };
+
+  const holdArrange = () => (dirty ? (arrangeBar?.nudge(), true) : false);
+
+  $effect(() => {
+    if (!dirty) return;
+    spaceGuard.blocks = holdArrange;
+    return () => spaceGuard.blocks === holdArrange && (spaceGuard.blocks = null);
+  });
+
+  const onArrangeKey = (event: KeyboardEvent) => dirty && !dragging && event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=dialog], [role=menu]") && (event.preventDefault(), holdArrange());
+  const commitArrange = () => {
+    if (!$session || !baseline || !draft || savingLayout) return;
+    savingLayout = true;
+    saveLayout($session, $rooms, baseline, draft)
+      .then(() => (toastKey("layout_saved", { icon: "check", tone: "success" }), (baseline = draft && $state.snapshot(draft)), (settling = Date.now())))
+      .catch(() => toastKey("layout_failed", { icon: "leave", tone: "danger" }))
+      .finally(() => (savingLayout = false));
+  };
+
   const SYNC_DISMISSED = "skye.role-sync.dismissed";
   let syncDismissed = $state<string[]>(JSON.parse(localStorage.getItem(SYNC_DISMISSED) ?? "[]"));
   const syncSpaceRoom = $derived(tree && $rooms[tree.space.roomId]);
@@ -191,13 +259,15 @@
       ];
     }
 
+    const listed = (parent: string, fallback: RoomSummary[]) => (draft?.[parent] ? resolveRooms(draft[parent].map((id) => $rooms[id]).filter(Boolean)) : resolveRooms(fallback));
+
     return [
-      ...(tree.rooms.length
+      ...(tree.rooms.length || dragging
         ? [
             {
               id: `${tree.space.roomId}:loose`,
               name: text("navigation", "uncategorised"),
-              rooms: resolveRooms(tree.rooms),
+              rooms: listed(tree.space.roomId, tree.rooms),
               collapsible: true,
               parent: tree.space.roomId,
             },
@@ -206,7 +276,7 @@
       ...tree.categories.map((category) => ({
         id: category.space.roomId,
         name: toEntity(category.space, $session?.userId).name,
-        rooms: resolveRooms(category.rooms),
+        rooms: listed(category.space.roomId, category.rooms),
         collapsible: true,
         parent: category.space.roomId,
       })),
@@ -272,6 +342,8 @@
   const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 </script>
 
+<svelte:window onkeydown={onArrangeKey} />
+
 <section class="channels col min-0">
   <header class="header row-nw align-centre hairline-b">
     {#if tree}
@@ -301,7 +373,7 @@
     {/if}
   </header>
 
-  <div class="list col flex-max min-0">
+  <div class="list col flex-max min-0" use:sortable={sortOptions} oncontextmenu={blankMenu}>
     {#if $notificationPrompt}
       <div class="notify-banner col gap-xs" role="region" aria-label={text("notifications", "prompt")}>
         <p class="sm bold">{text("notifications", "prompt")}</p>
@@ -358,9 +430,10 @@
       <p class="empty sm faint">{text("navigation", tree ? "empty_space" : "empty_home")}</p>
     {/if}
     {#each categories as category (category.id)}
-      {#if category.rooms.length}
+      {#if category.rooms.length || (dragging && category.parent)}
       {@const collapsible = category.collapsible}
-      {@const isCollapsed = collapsible && collapsed[category.id]}
+      {@const isCollapsed = collapsible && collapsed[category.id] && !dragging}
+      {@const target = category.parent ?? ""}
       <div class="category col">
         {#if !collapsible}
           <h2 class="category-toggle category-label truncate" use:entityMenu={() => categoryItems(category)}>{category.name}</h2>
@@ -384,14 +457,14 @@
           </button>
         {/if}
 
-        <div class="rooms" class:collapsed={isCollapsed}>
-          <ul class="col">
+        <div class="rooms" class:collapsed={isCollapsed} class:arranging={!!dragging}>
+          <ul class="col" data-sort-list={canArrange && category.parent ? target : undefined}>
             {#each category.rooms as room (room.id)}
               {@const active = navigation.roomId === room.id}
               {@const lit = room.hasUnread && !room.quiet}
               {@const count = room.isDirect && !room.quiet ? Math.max(room.unread, room.mentions) : room.mentions}
               {@const hidden = isCollapsed && !active && !lit && !room.mentions}
-                <li class="room-slot" class:hidden inert={hidden}>
+                <li class="room-slot" class:hidden inert={hidden} class:dragged={dragging === room.id} data-sort-id={canArrange && category.parent ? room.id : undefined} animate:flip={{ duration: reducesMotion() ? 0 : 320, easing: (t) => 1 - Math.pow(1 - t, 4) }}>
                   <span class="unread-pill" class:lit={lit && !active} aria-hidden="true"></span>
                   <div class="room-inner">
                   <button
@@ -474,6 +547,9 @@
       {/if}
     {/each}
   </div>
+  {#if canArrange}
+    <UnsavedBar bind:this={arrangeBar} open={dirty} floating busy={savingLayout} message={text("arrange", "unsaved")} resetLabel={text("arrange", "reset")} saveLabel={text("arrange", "save")} onreset={clearArrange} onsave={commitArrange} />
+  {/if}
 </section>
 
 {#if menu}
@@ -487,6 +563,31 @@
 {/if}
 
 <style>
+  .channels {
+    position: relative;
+  }
+
+  .rooms.arranging ul {
+    min-height: 36px;
+    border-radius: var(--azure-radius-md);
+    transition: background-color 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .rooms.arranging ul:empty {
+    background-color: color-mix(in oklab, var(--colours-surface) 70%, transparent);
+    box-shadow: inset 0 0 0 1px var(--colours-outline-hairline);
+  }
+
+  .room-slot[data-sort-id] {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .room-slot.dragged {
+    visibility: hidden;
+  }
 
   .finder {
     height: 30px;

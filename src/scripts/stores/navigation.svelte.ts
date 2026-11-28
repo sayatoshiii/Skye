@@ -150,8 +150,13 @@ const spaceFor = (spaceId: string, roomId: string) => {
   return trees.find((tree) => tree.space.roomId === roomId || getSpaceRoomIds(tree).includes(roomId))?.space.roomId ?? (get(rooms)[roomId] ? HOME : spaceId);
 };
 
+export const spaceGuard: { blocks: ((spaceId: string) => boolean) | null } = { blocks: null };
+
+const blocked = (spaceId: string) => spaceId !== navigation.spaceId && !!spaceGuard.blocks?.(spaceId);
+
 export const openRoom = (spaceId: string, roomId?: string, push = true) => {
   roomId ??= getDefaultRoom(spaceId);
+  if (blocked(roomId ? spaceFor(spaceId, roomId) : spaceId)) return;
   if (roomId) spaceId = spaceFor(spaceId, roomId);
 
   navigation.spaceId = spaceId;
@@ -163,6 +168,7 @@ export const openRoom = (spaceId: string, roomId?: string, push = true) => {
 };
 
 export const openBrowse = (spaceId: string, push = true) => {
+  if (blocked(spaceId)) return;
   if (spaceId === HOME) return openRoom(spaceId, undefined, push);
 
   navigation.spaceId = spaceId;

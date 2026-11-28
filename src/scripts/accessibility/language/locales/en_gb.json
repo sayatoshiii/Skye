@@ -1390,6 +1390,11 @@
       "details_tag": "Tag",
       "details_add_note": "Add note"
     },
+    "arrange": {
+      "unsaved": "Room order changed, not saved yet",
+      "reset": "Reset",
+      "save": "Save"
+    },
     "invite": {
       "action": "Invite people",
       "space": "Invite",
@@ -1723,6 +1728,8 @@
       "power_saved": "Permissions updated",
       "settings_saved": "Settings saved",
       "marked_read": "Marked as read",
+      "layout_saved": "Room layout saved",
+      "layout_failed": "Couldn't save the room layout",
       "hidden": "Room hidden",
       "shown": "Room shown",
       "marked_unread": "Marked as unread",
@@ -1851,6 +1858,11 @@
       "delete_steps_title": "What Skye does"
     },
     "space_menu": {
+      "create_subspace": "Create subspace",
+      "subspace_body": "A subspace is a space inside this one. Skye shows it as a group of rooms, and you can drag rooms into it from the room list.",
+      "subspace_name": "Subspace name",
+      "subspace_create": "Create",
+      "subspace_failed": "Couldn't create the subspace. Try again.",
       "actions": "Space actions",
       "mark_read": "Mark all as read",
       "browse": "Browse rooms",
