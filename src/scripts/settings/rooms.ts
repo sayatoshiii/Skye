@@ -4,13 +4,15 @@ import type { PowerLevels } from "../matrix/types";
 
 export const GALLERY_TYPES = ["chat.skye.gallery", "chat.commet.photo_album"];
 export const FORUM_TYPES = ["chat.skye.forum"];
+export const LIBRARY_TYPES = ["chat.skye.library"];
 export const VIEW_EVENT = "chat.skye.view";
 
-export type RoomView = "chat" | "gallery" | "forum";
+export type RoomView = "chat" | "gallery" | "forum" | "library";
 
 const VIEW_TYPES: [RoomView, string[]][] = [
   ["gallery", GALLERY_TYPES],
   ["forum", FORUM_TYPES],
+  ["library", LIBRARY_TYPES],
 ];
 
 export const gifsOf = (room: { state: Record<string, Record<string, { content?: Record<string, unknown> }>> } | undefined) => room?.state[VIEW_EVENT]?.[""]?.content?.gifs !== false;
@@ -75,10 +77,19 @@ export const ROOM_KINDS: RoomKind[] = [
       { id: "showcase", deny: ["send"] },
     ],
   },
+  {
+    id: "library",
+    type: LIBRARY_TYPES[0],
+    ready: true,
+    access: MESSAGING,
+    presets: [
+      { id: "shared", deny: [] },
+      { id: "showcase", deny: ["send"] },
+    ],
+  },
   { id: "calendar", type: "chat.skye.calendar", ready: false, access: MESSAGING, presets: [] },
   { id: "wiki", type: "chat.skye.wiki", ready: false, access: MESSAGING, presets: [] },
   { id: "board", type: "chat.skye.board", ready: false, access: MESSAGING, presets: [] },
-  { id: "library", type: "chat.skye.library", ready: false, access: MESSAGING, presets: [] },
 ];
 
 export const ROOM_KINDS_FOLDED = 5;

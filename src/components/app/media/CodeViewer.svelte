@@ -2,6 +2,8 @@
   import { writeClipboard } from "../../../scripts/stores/toast";
   import { dismissible } from "../../../scripts/misc/dismiss.svelte";
   import { portal } from "../../../scripts/misc/portal";
+  import { MENU_ICONS } from "../../../scripts/misc/icons";
+  import Icon from "../../ui/Icon.svelte";
   import { escapeHTML } from "../../../scripts/misc/emoji";
   import { getLocalisedText } from "../../../scripts/accessibility/language/translation";
 
@@ -10,11 +12,13 @@
     language,
     html,
     onclose,
+    ondownload,
   }: {
     source: string;
     language: string;
     html: string | null;
     onclose: () => void;
+    ondownload?: () => void;
   } = $props();
 
   const text = (...path: string[]) => getLocalisedText(undefined, ...path) as string;
@@ -54,8 +58,11 @@
     <div class="viewer-head row-nw align-centre gap-sm">
       <span class="viewer-language sm">{language}</span>
       <button type="button" class="viewer-button ghost press sm" class:done={copied} onclick={copy}>
-        {copied ? `✓ ${text("chat", "copied_code")}` : text("chat", "copy_code")}
+        <Icon d={copied ? MENU_ICONS.read : MENU_ICONS.copy} size={16} />{text("chat", copied ? "copied_code" : "copy_code")}
       </button>
+      {#if ondownload}
+        <button type="button" class="viewer-button ghost press sm" onclick={ondownload}><Icon d={MENU_ICONS.save} size={16} />{text("chat", "download_code")}</button>
+      {/if}
       <button type="button" class="viewer-button viewer-close ghost press" aria-label={text("chat", "close_code")} onclick={exit.close}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
@@ -118,8 +125,10 @@
   .viewer-button {
     min-height: 32px;
     min-width: 32px;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     padding: 0 var(--azure-spacing-sm);
     border-radius: var(--azure-radius-sm);
     color: var(--colours-text-muted);
@@ -137,6 +146,14 @@
     color: var(--colours-text);
     background-color: var(--colours-surface-hover);
     outline: none;
+  }
+
+  .viewer-button.sm {
+    min-height: 0;
+    height: 30px;
+    padding: 0 12px 0 10px;
+    align-self: center;
+    border-radius: var(--azure-radius-pill);
   }
 
   .viewer-button.done {

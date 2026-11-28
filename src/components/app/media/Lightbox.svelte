@@ -175,7 +175,9 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
     </div>
-    {#if link}
+    {#if link && item.mimetype === "application/pdf"}
+      <iframe class="document" src={link} title={item.name}></iframe>
+    {:else if link}
       <div
         class="stage centre"
         class:zoomed={zoom > MIN_ZOOM}
@@ -324,6 +326,17 @@
 
   .stage.gesturing img {
     transition: none;
+  }
+
+  .document {
+    position: relative;
+    width: min(100%, 960px);
+    height: 100%;
+    border: none;
+    border-radius: var(--azure-radius-md);
+    background-color: white;
+    box-shadow: 0 24px 80px -24px black;
+    animation: zoom var(--azure-duration-slow) var(--azure-ease-fluid);
   }
 
   img,

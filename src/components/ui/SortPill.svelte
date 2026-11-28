@@ -13,30 +13,34 @@
     viewLabel,
     onview,
     floating = true,
+    scrolling = false,
   }: {
     options: S[];
     sort: S;
     ascending?: boolean;
     label: string;
     labelOf: (option: S) => string;
-    directionLabel: (ascending: boolean) => string;
+    directionLabel?: (ascending: boolean) => string;
     viewLabel?: string;
     onview?: (event: MouseEvent) => void;
     floating?: boolean;
+    scrolling?: boolean;
   } = $props();
 </script>
 
-<div class="overlay" class:floating>
-  <div class="sorter row-nw align-centre">
+<div class="overlay" class:floating class:scrolling>
+  <div class="sorter row-nw align-centre" class:edge-fade-x={scrolling}>
     <div class="modes row-nw" role="radiogroup" aria-label={label} style:--index={options.indexOf(sort)} style:--count={options.length}>
       <span class="thumb" aria-hidden="true"></span>
       {#each options as option (option)}
         <button type="button" class="mode ghost press xs bold" role="radio" aria-checked={sort === option} onclick={() => (sort = option)}>{labelOf(option)}</button>
       {/each}
     </div>
-    <button type="button" class="direction ghost press row centre" class:up={ascending} aria-label={directionLabel(ascending)} aria-pressed={ascending} use:tooltip={directionLabel(ascending)} onclick={() => (ascending = !ascending)}>
-      <Icon d={MENU_ICONS.arrow} size={16} />
-    </button>
+    {#if directionLabel}
+      <button type="button" class="direction ghost press row centre" class:up={ascending} aria-label={directionLabel(ascending)} aria-pressed={ascending} use:tooltip={directionLabel(ascending)} onclick={() => (ascending = !ascending)}>
+        <Icon d={MENU_ICONS.arrow} size={16} />
+      </button>
+    {/if}
     {#if onview}
       <button type="button" class="direction ghost press row centre" aria-label={viewLabel} aria-haspopup="menu" use:tooltip={viewLabel ?? ""} onclick={onview}>
         <Icon d={MENU_ICONS.settings} size={16} />
@@ -57,6 +61,22 @@
     top: 0;
     z-index: 2;
     height: 0;
+  }
+
+  .scrolling,
+  .scrolling .sorter {
+    min-width: 0;
+  }
+
+  .scrolling .sorter {
+    flex: 1;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .scrolling .modes {
+    flex: 1 0 auto;
   }
 
   .overlay:not(.floating) .sorter {

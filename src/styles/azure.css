@@ -496,3 +496,38 @@
     --edge: 36px;
   }
 }
+
+@property --edge-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --edge-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.edge-fade-x {
+  mask-image: linear-gradient(to right, transparent, black var(--edge-start), black calc(100% - var(--edge-end)), transparent);
+  animation:
+    edge-start linear both,
+    edge-end linear both;
+  animation-timeline: scroll(self inline), scroll(self inline);
+  animation-range:
+    0 32px,
+    calc(100% - 32px) 100%;
+}
+
+@keyframes edge-start {
+  to {
+    --edge-start: 28px;
+  }
+}
+
+@keyframes edge-end {
+  from {
+    --edge-end: 28px;
+  }
+}

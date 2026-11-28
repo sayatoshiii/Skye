@@ -314,6 +314,7 @@
       "seen_crowd_5": "Why tf have so many people seen this??",
       "seen_crowd_6": "So many people have seen this that we had to use the space on your forehead to store the data",
       "copy_code": "Copy",
+      "download_code": "Download",
       "copied_code": "Copied",
       "view_code": "View full",
       "close_code": "Close code viewer",
@@ -1270,11 +1271,12 @@
       "since": "Since {date}",
       "gifs_title": "Allow GIFs",
       "gifs_hint": "Show the GIF button so people can post GIFs here.",
-      "layout_hint": "Gallery shows photos and videos as a grid, Forum shows titled posts with their own replies. Only Skye shows these layouts.",
+      "layout_hint": "Gallery shows photos and videos as a grid, Forum shows titled posts with their own replies, Library lists shared files. Only Skye shows these layouts.",
       "layout": {
         "chat": "Chat",
         "gallery": "Gallery",
-        "forum": "Forum"
+        "forum": "Forum",
+        "library": "Library"
       },
       "parts": {
         "name": "Name",
@@ -1341,6 +1343,33 @@
       "show_chat": "Show chat",
       "show_forum": "Show forum",
       "like": "Like"
+    },
+    "library": {
+      "search": "Search files",
+      "upload": "Add",
+      "kind": "Type",
+      "all": "All",
+      "files": "Files",
+      "images": "Images",
+      "videos": "Video",
+      "audio": "Audio",
+      "sort": "Sort",
+      "date": "Date",
+      "name": "Name",
+      "size": "Size",
+      "ascending": "Oldest, A to Z or smallest first",
+      "descending": "Newest, Z to A or largest first",
+      "download": "Download {name}",
+      "open": "Open {name}",
+      "uploading": "Uploading… {percent}%",
+      "upload_failed": "Couldn't upload",
+      "retry": "Retry",
+      "cancel": "Cancel upload",
+      "empty_title": "No files yet",
+      "empty_body": "Files, photos and recordings shared here are kept in the library.",
+      "no_match": "Nothing matches “{query}”",
+      "show_chat": "Show chat",
+      "show_library": "Show library"
     },
     "poll": {
       "votes": "{count} votes",

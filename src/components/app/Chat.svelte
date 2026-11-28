@@ -95,6 +95,7 @@
   import CallStage from "./CallStage.svelte";
   import GalleryView from "./GalleryView.svelte";
   import ForumView, { type PostDraft } from "./ForumView.svelte";
+  import LibraryView from "./LibraryView.svelte";
   import Icon from "../ui/Icon.svelte";
   import { placeCall, leaveCall } from "../../scripts/stores/calls";
   import { joinable, voice, voicePrefs } from "../../scripts/stores/voice";
@@ -219,7 +220,7 @@
   const foldable = $derived(["settings", "threads", "pins", ...($currentRoom?.isDirect ? ["call"] : []), "members"]);
   const folded = $derived.by(() => {
     if (!headerWidth) return new Set<string>();
-    const free = headerWidth - (innerWidth < 768 ? 48 + 44 : 148) - 120 - 32;
+    const free = headerWidth - (innerWidth < 768 ? 48 + 44 : 148) - 120 - 32 - (VIEW_ICONS[viewOf($currentRoom)] ? SLOT : 0);
     const fits = free >= foldable.length * SLOT ? foldable.length : Math.max(0, Math.floor((free - SLOT) / SLOT));
     return new Set(foldable.slice(0, foldable.length - fits));
   });
@@ -919,7 +920,16 @@
     dividerSeen = false;
   });
 
-  const showUnread = $derived(!!firstUnread && !dividerSeen && (firstUnread.after ? !!dividerTarget : true) && !(firstUnread.after && dividerMessageId === null && !timelineMessages.length));
+  const layout = $derived(viewOf($currentRoom));
+  const gallery = $derived(layout === "gallery");
+  const forum = $derived(layout === "forum");
+  let talking = $state(false);
+  const grid = $derived(gallery && !talking);
+  const board = $derived(forum && !talking);
+  const shelf = $derived(layout === "library" && !talking);
+  const special = $derived(grid || board || shelf);
+
+  const showUnread = $derived(!special && !!firstUnread && !dividerSeen && (firstUnread.after ? !!dividerTarget : true) && !(firstUnread.after && dividerMessageId === null && !timelineMessages.length));
 
   const jumpToUnread = () => {
     if (!firstUnread) return;
@@ -944,7 +954,7 @@
     return index === -1 ? 0 : timelineMessages.length - 1 - index;
   });
 
-  const showPresent = $derived(isDetached || farFromBottom || newCount > 0);
+  const showPresent = $derived(!special && (isDetached || farFromBottom || newCount > 0));
 
   const jumpToPresent = async () => {
     pin = null;
@@ -1247,6 +1257,17 @@
     item.extra = extra;
     gifUploads.set(item.id, gif.id);
     uploadPending([item], room.id, encrypted, reply);
+  };
+
+  const uploadFiles = async (files: File[]) => {
+    const target = room;
+    if (!target) return;
+    const before = new Set(pending);
+    await addFiles(files);
+    const added = pending.filter((item) => !before.has(item));
+    pending = pending.filter((item) => !added.includes(item) || !item.error);
+    added.forEach((item) => item.error && toast(item.error, { icon: "save", tone: "danger" }));
+    uploadPending(added.filter((item) => !item.error), target.id, encrypted);
   };
 
   const sendComposerGif = (gif: GifFavourite) => {
@@ -1701,7 +1722,7 @@
     if (!isFileDrag(event)) return;
     event.preventDefault();
     if (!hasFiles(event)) return;
-    if (room) addFiles([...(event.dataTransfer?.files ?? [])]);
+    if (room) void (shelf ? uploadFiles : addFiles)([...(event.dataTransfer?.files ?? [])]);
   };
 
 
@@ -1713,14 +1734,8 @@
   };
   const likeById = (eventId: string) => ({ count: reactions.get(eventId)?.find((group) => group.key === HEART)?.senders.length ?? 0, own: reactedWith(eventId, HEART) });
   const likeOf = (message: Message) => likeById(message.eventId);
-  const layout = $derived(viewOf($currentRoom));
-  const gallery = $derived(layout === "gallery");
-  const forum = $derived(layout === "forum");
-  let talking = $state(false);
   let galleryView: { open: (id: string) => void } | undefined = $state();
   let forumView: { show: (id: string) => void } | undefined = $state();
-  const grid = $derived(gallery && !talking);
-  const board = $derived(forum && !talking);
   const threadOf = (message: Message) => ({ count: threads.get(message.eventId)?.count ?? 0, latest: threads.get(message.eventId)?.latest?.origin_server_ts });
   const canPost = $derived(!!$currentRoom && !!ownUserId && canSendEvent($currentRoom, ownUserId, "m.room.message"));
   let drafting = $state<PostDraft[]>([]);
@@ -1897,7 +1912,7 @@
         {#if pinnedIds.length}<span class="pin-count xs bold" aria-hidden="true">{pinnedIds.length > 99 ? "99+" : pinnedIds.length}</span>{/if}
       </button>
     {/if}
-    {#if room && !grid && !board}
+    {#if room && !grid && !board && !shelf}
       <button
         class="icon ghost press"
         class:folded={folded.has("threads")}
@@ -1984,6 +1999,10 @@
       {#snippet reactions(message)}{#if canReact(message)}{@render reactionRow(message)}{/if}{/snippet}
       {#snippet replies(message)}{@render threadReplies(message, true)}{/snippet}
     </ForumView>
+    </div>
+    {:else if shelf}
+    <div class="mode-swap col flex-max min-0" in:haze={{ blur: 10, scale: 0.98, duration: motion(420) }}>
+    <LibraryView items={timelineMessages} more={$canLoadOlder} onmore={() => void loadOlderMessages()} senderOf={getSender} oncontext={oncontextmenu} pending={uploads.filter((upload) => upload.roomId === room.id && upload.content).map((upload) => ({ id: upload.id, content: upload.content!, preview: upload.preview, progress: upload.progress, failed: upload.failed }))} oncancel={(id) => dropUpload(id)} onretry={(id) => void runUpload(id)} canUpload={canPost} onupload={uploadFiles} />
     </div>
     {:else}
     <FriendlyHearts messages={timelineMessages} {timeline} />
@@ -2302,7 +2321,7 @@
         </span>
         <button type="button" class="upgrade-button press sm bold" disabled={upgrading} onclick={() => openReplacement(target)}>{text("chat", upgrading ? "joining_replacement" : replacementJoined ? "open_replacement" : "join_replacement")}</button>
       </div>
-    {:else if !board}
+    {:else if !board && !shelf}
     <Composer
       floating={grid}
       media={grid}
