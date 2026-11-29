@@ -1,8 +1,20 @@
 const DISMISS_FALLBACK = 600;
 
-const release = () => document.querySelectorAll(".closing").forEach((layer) => layer.getAnimations({ subtree: true }).forEach((animation) => animation.cancel()));
+const flatten = (node: HTMLElement) => Object.assign(node.style, { backdropFilter: "none", webkitBackdropFilter: "none", filter: "none", willChange: "auto" });
 
-const repaint = () => requestAnimationFrame(() => document.documentElement.animate([{ opacity: 0.999 }, { opacity: 1 }], { duration: 1 }));
+const release = () =>
+  document.querySelectorAll<HTMLElement>(".closing").forEach((layer) => {
+    layer.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+    [layer, ...layer.querySelectorAll<HTMLElement>("*")].forEach(flatten);
+  });
+
+const repaint = () =>
+  requestAnimationFrame(() => {
+    const root = document.body;
+    root.style.transform = "translateZ(0)";
+    void root.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => root.style.removeProperty("transform")));
+  });
 
 export const dismissible = (finish: () => void) => {
   let closing = $state(false);
