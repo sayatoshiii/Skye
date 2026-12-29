@@ -66,8 +66,14 @@ export const createTimeline = ({
   const TRIMMED = "~trimmed";
   let paginating: Promise<boolean> | null = null;
   const pendingEdits: Record<EventId, TimelineEvent> = {};
+  const appliedEdits = new WeakMap<TimelineEvent, TimelineEvent>();
   const pendingRedactions = new Set<EventId>();
   const redactedIds = new Set<EventId>();
+
+  const isNewerEdit = (a: TimelineEvent, b: TimelineEvent) =>
+  a.origin_server_ts > b.origin_server_ts ||
+  (a.origin_server_ts === b.origin_server_ts &&
+    a.event_id > b.event_id);
 
   const request = <T>(
     options: Omit<Parameters<typeof matrixRequest>[0], "base">,
@@ -127,9 +133,15 @@ export const createTimeline = ({
     const newContent = edit.content["m.new_content"];
     if (!newContent || edit.sender !== target.sender) return;
 
+    const previous = appliedEdits.get(target);
+    if (previous && !isNewerEdit(edit, previous)) return;
+
     target.originalContent ??= target.content;
     target.content = { ...newContent };
     target.edited = true;
+
+    if (edit.localStatus !== "sending")
+      appliedEdits.set(target, edit);
   };
 
   const findEvent = (eventId: EventId) =>
@@ -148,7 +160,13 @@ export const createTimeline = ({
     if (isReplacement(event)) {
       const targetId = event.content["m.relates_to"].event_id as EventId;
       const target = findEvent(targetId);
-      target ? applyEdit(target, event) : (pendingEdits[targetId] = event);
+      if (target) {
+        applyEdit(target, event);
+      } else {
+        const pending = pendingEdits[targetId];
+        if (!pending || isNewerEdit(event, pending))
+          pendingEdits[targetId] = event;
+      }
       return true;
     }
 

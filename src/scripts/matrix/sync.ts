@@ -13,7 +13,7 @@ export const DEFAULT_SYNC_FILTER: SyncFilter = {
   presence: { types: ["m.presence"] },
   room: {
     state: { lazy_load_members: true },
-    timeline: { limit: 10, lazy_load_members: true },
+    timeline: { limit: 100, lazy_load_members: true },
   },
 };
 
@@ -30,7 +30,7 @@ export type SyncOptions = {
 
 const CRYPTO_TIMEOUT = 10000;
 const SINCE_KEY = "sync_since";
-export const FILTER_KEY = "sync_filter_id_v3";
+export const FILTER_KEY = "sync_filter_id_v4";
 
 const readStorage = (key: string) =>
   typeof localStorage === "undefined" ? null : localStorage.getItem(key);
